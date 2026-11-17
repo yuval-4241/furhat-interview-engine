@@ -1,6 +1,6 @@
 # data/ — inputs and working data
 
-Large datasets are here but gitignored (`mit dataset/`, `archive.zip`, `הקלטות-יובל/`).
+Large datasets are here but gitignored: `external/` (MIT raw + processed, Kaggle) and `הקלטות-יובל/` (recordings).
 
 | File | What it does |
 |---|---|

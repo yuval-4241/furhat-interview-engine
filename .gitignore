@@ -6,12 +6,10 @@ data/review_queue.jsonl
 data/run_log.jsonl
 data/external/
 results/
-data/archive.zip
 data/הקלטות-יובל/
 data/sessions/
 data/technical_log.jsonl
 credentials/
-data/mit dataset/
 
 # Office lock files
 ~$*
