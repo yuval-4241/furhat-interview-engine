@@ -266,7 +266,7 @@ def _speak_debrief_opener(turn, session):
         if not result.get("sent"):
             log(f"Turn {turn.get('order')}: friend persona not applied ({result.get('reason')})")
     else:
-        log(f"Turn {turn.get('order')}: FRIEND_FACE/FRIEND_VOICE not set - the debrief keeps the current face")
+        log(f"Turn {turn.get('order')}: the friend keeps the interviewer's face and voice (researcher decision 2026-11-19)")
     line = debrief.opener(session.get("language", "he"), session.get("participant_gender"), _friend_gender(session),
                           interviewer_gender=session.get("robot_gender"))
     turn = _update(turn, question_text=line, small_talk_log=[{"speaker": "robot", "text": line}],
