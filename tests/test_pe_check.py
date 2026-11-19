@@ -55,7 +55,8 @@ def test_check_pe_answer_keeps_match_shape(monkeypatch):
 
 def test_word_lists_cover_every_displayable_emotion():
     from engine import emotion_classifier
-    assert set(WORD_LISTS) == set(emotion_classifier.CORE_EMOTIONS) == set(HEBREW_NAMES)
+    # CALM stays in the lists after it left the classifier (2026-11-19), for earlier sessions.
+    assert set(emotion_classifier.CORE_EMOTIONS) <= set(WORD_LISTS) == set(HEBREW_NAMES)
     for target, lists in WORD_LISTS.items():
         assert lists["correct"], target
         assert target not in lists["partial"], target

@@ -1,0 +1,121 @@
+# Interviewer emotion layer — every tunable number. All values here are
+# [DESIGN] defaults (engineering choices, no direct empirical source) unless a
+# line says [LIT: key]. Plan: docs/emotion_layer_plan.md.
+# Researcher decisions 2026-11-19: content only (C1), Examiner for all (C4),
+# similarity_bias off (C6), at most 3 probes per Main question (C3).
+
+persona: Examiner            # [DESIGN] decision C4; the others are documented below
+similarity_bias: false       # [DESIGN] decision C6 — pp_spark / Airport Test off
+effective_interviewer: true  # [LIT: graves_karren1992] state criteria explicitly, apply them consistently
+
+max_change_per_turn: 0.15    # [DESIGN] cap on any state or emotion change in one turn
+max_probes_per_question: 3   # [DESIGN] decision C3
+initial_turns: 3             # [DESIGN] initial_impression forms in the first Main answers
+initial_weight_decay: 0.8    # [DESIGN] initial_weight *= decay after each later answer [LIT: swider2016 for the idea]
+decision_confidence: 0.75    # [DESIGN] confidence at which the interviewer has decided [LIT: frieder2016 for the idea]
+confidence_per_evidence: 0.08  # [DESIGN] each piece of content evidence raises confidence this much
+consistency_skepticism: 0.6  # [DESIGN] a warm reply while skepticism > this is a mismatch
+
+# Starting state (all 0..1) [DESIGN]
+initial_state:
+  initial_impression: 0.5
+  initial_weight: 0.6
+  competence_impression: 0.5
+  liking: 0.5
+  pp_spark: 0.5
+  po_fit: 0.5
+  pj_fit: 0.5
+  trust: 0.5
+  confidence: 0.2
+
+initial_emotions:
+  interest: 0.5
+  warmth: 0.5
+  enthusiasm: 0.5   # = its target at the neutral starting state; 0.3 made every first answer read as EXCITED
+  trust: 0.5
+  skepticism: 0.2
+  confusion: 0.1
+  impatience: 0.05
+  irritation: 0.05      # researcher request 2026-11-19 (-> ANGER)
+  disappointment: 0.05  # researcher request 2026-11-19 (-> SADNESS)
+  disdain: 0.05         # researcher request 2026-11-19 (-> CONTEMPT)
+  aversion: 0.05        # researcher request 2026-11-19 (-> DISGUST)
+  disengagement: 0.05   # researcher request 2026-11-19 (-> SLEEPY)
+
+# Rule magnitudes [DESIGN]. Which paper each rule rests on is in
+# engine/interviewer_state.py next to the rule.
+deltas:
+  story: {competence_impression: 0.08, interest: 0.10}               # A. [LIT: bangerter2014]
+  self_description_after_probe: {competence_impression: -0.05, disappointment: 0.05}  # A. [LIT: bangerter2014], only after a probe [LIT: brosy2020]; disappointment [DESIGN]
+  missing_action: {confusion: 0.10}                                  # A. [LIT: bangerter2023]
+  missing_result: {confusion: 0.08}                                  # A. [LIT: bangerter2023]
+  no_example_after_probes: {impatience: 0.08, interest: -0.05, disappointment: 0.05}  # [DESIGN] content-only replacement for rule B (C1)
+  specific_details: {trust: 0.06}                                    # C. [LIT: roulin2014]
+  admitted_mistake: {trust: 0.10}                                    # C. [LIT: roulin2014]
+  vague_all_success: {skepticism: 0.10, trust: -0.08}                # C. [LIT: roulin2014]
+  value_shown: {po_fit: 0.08}                                        # D. [LIT: cable_judge1997]
+  value_violated: {po_fit: -0.10, irritation: 0.12}                  # D. [LIT: cable_judge1997]; irritation [DESIGN] = appraisal table ANGER (a values mismatch)
+  ethics_violated: {po_fit: -0.10, aversion: 0.12}                  # D. honesty violated [LIT: cable_judge1997]; aversion [DESIGN] = appraisal table DISGUST
+  belittles_others: {po_fit: -0.08, disdain: 0.12}                   # [DESIGN] appraisal table CONTEMPT
+  off_topic: {interest: -0.05, disengagement: 0.10}                  # [DESIGN] appraisal table SLEEPY
+  capability_shown: {pj_fit: 0.08, competence_impression: 0.05}     # D. [LIT: kristof_brown2000]
+  capability_gap: {pj_fit: -0.08, disappointment: 0.10}              # D. [LIT: kristof_brown2000]; disappointment [DESIGN] = appraisal table SADNESS (a missed opportunity)
+  interest_in_company: {po_fit: 0.04}                                # D. [LIT: higgins_judge2004]
+  shared_interest: {pp_spark: 0.10, liking: 0.06, warmth: 0.08}      # D. [LIT: rivera2012], only if similarity_bias
+
+# Felt emotions derived from the state each turn [DESIGN]: emotion follows its
+# state variables, moved toward the target by at most max_change_per_turn.
+emotion_targets:
+  interest: {competence_impression: 0.5, pj_fit: 0.5}
+  warmth: {liking: 1.0}
+  enthusiasm: {po_fit: 0.5, pj_fit: 0.5}
+  trust: {trust: 1.0}
+
+# The five company values for po_fit (researcher-approved 2026-11-19; sources:
+# docs/literature/interviewer_emotion_layer.md, "Company values").
+company_values:
+  honesty: "honesty and integrity — admitting mistakes, telling the truth even when uncomfortable"
+  responsibility: "responsibility and reliability — keeping commitments, seeing a task through"
+  cooperation: "concern for others and cooperation — helping colleagues, considering others' needs"
+  fairness: "fairness — treating others fairly, respecting rules and agreements"
+  achievement: "achievement and learning — doing the work well, learning new skills, taking on responsibility"
+
+# Persona weight vectors over the state for the hiring decision [DESIGN];
+# labels [LIT: papalia2024] (practitioner); that interviewers weight criteria
+# differently [LIT: graves_karren1992]. reactivity scales emotion deltas [DESIGN].
+# gut_confidence: starting confidence for personas that trust their gut [LIT: highhouse2008].
+personas:
+  Examiner:
+    weights: {competence_impression: 0.3, pj_fit: 0.35, po_fit: 0.2, trust: 0.15, liking: 0.0, initial_impression: 0.0}
+    reactivity: {}
+    gut_confidence: 0.2
+  Charmer:
+    weights: {competence_impression: 0.15, pj_fit: 0.15, po_fit: 0.15, trust: 0.1, liking: 0.3, initial_impression: 0.15}
+    reactivity: {warmth: 1.6}
+    gut_confidence: 0.5
+  Harmonizer:
+    weights: {competence_impression: 0.15, pj_fit: 0.2, po_fit: 0.4, trust: 0.15, liking: 0.1, initial_impression: 0.0}
+    reactivity: {warmth: 1.2}
+    gut_confidence: 0.2
+  Challenger:
+    weights: {competence_impression: 0.35, pj_fit: 0.25, po_fit: 0.1, trust: 0.3, liking: 0.0, initial_impression: 0.0}
+    reactivity: {skepticism: 1.6, confusion: 1.3}
+    gut_confidence: 0.5
+hire_threshold: 0.55   # [DESIGN] weighted score at or above which the decision is "hire"
+
+# C2: internal felt emotions -> the face emotion (one of the 10). [DESIGN] —
+# LOGGED ONLY (researcher decision 2026-11-19): the face stays the classifier's
+# (appraisal table, all 10 emotions); this mapping can't reach 5 of them.
+face_mapping:
+  enthusiasm: EXCITED
+  warmth: HAPPINESS
+  interest: SURPRISE
+  confusion: SURPRISE
+  skepticism: FEAR
+  impatience: BORED
+  trust: HAPPINESS
+  irritation: ANGER         # researcher request 2026-11-19
+  disappointment: SADNESS   # researcher request 2026-11-19
+  disdain: CONTEMPT         # researcher request 2026-11-19
+  aversion: DISGUST         # researcher request 2026-11-19
+  disengagement: SLEEPY     # researcher request 2026-11-19

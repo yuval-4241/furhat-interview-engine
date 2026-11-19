@@ -17,3 +17,4 @@ credentials/
 # OS and local tool folders
 .DS_Store
 .claude/
+logs/

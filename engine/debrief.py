@@ -10,6 +10,12 @@ Afterwards extract_moments() turns the story into the moments the candidate
 told, each matched to an interview turn and graded like a PE answer
 (emotion: Correct/Partial/Wrong; reason: Matches/Partly/No/Missing).
 
+Since 2026-11-19 this is the only place for perspective-taking
+(docs/superpowers/specs/2026-11-19-move-pe-to-end-design.md): the friend also
+brings up every reacted moment by its content (moment_question), summarises
+(summary), and -- after the researcher approves it -- reveals what the
+interviewer felt and why (reveal, the one line allowed to name a feeling).
+
 Line functions never raise. extract_moments() lets LLM errors propagate so
 conversation_flow can retry once and then set engine_error.
 """
@@ -22,7 +28,8 @@ from connectors import llm_client
 from engine import llm_line
 from engine import pe_check
 from prompts.debrief_prompt import (EXTRACT_SYSTEM_PROMPT, FALLBACK_LINES, FOLLOW_UP_SYSTEM_PROMPT,
-                                    GOODBYE_SYSTEM_PROMPT, OPENER_SYSTEM_PROMPT)
+                                    GOODBYE_SYSTEM_PROMPT, INTERVIEWER_RULES, MOMENT_SYSTEM_PROMPT,
+                                    OPENER_SYSTEM_PROMPT, REVEAL_SYSTEM_PROMPT, SUMMARY_SYSTEM_PROMPT)
 from prompts.pe_check_prompt import HEBREW_NAMES, WORD_LISTS
 
 _ENGLISH_WORDS = ("anger", "angry", "contempt", "contemptuous", "disgust", "disgusted", "fear", "afraid",
@@ -70,10 +77,11 @@ def mentions_emotion(line: str) -> bool:
     return any(f" {phrase} " in joined for phrase in _PHRASES)
 
 
-def _rules(language, participant_gender, friend_gender) -> tuple:
+def _rules(language, participant_gender, friend_gender, interviewer_gender=None) -> tuple:
     lang = llm_line.language_or_default(language)
     return lang, {"language": llm_line.LANGUAGE_NAMES[lang],
-                  "gender_rule": llm_line.gender_rule(lang, participant_gender, friend_gender)}
+                  "gender_rule": llm_line.gender_rule(lang, participant_gender, friend_gender),
+                  "interviewer_rule": INTERVIEWER_RULES.get(interviewer_gender, INTERVIEWER_RULES["male"])}
 
 
 def _fallback(lang: str, participant_gender, which: str) -> str:
@@ -85,8 +93,9 @@ def _clean(line) -> bool:
     return bool(line) and not mentions_emotion(line) and guardrail.check_rationale(line).passed
 
 
-def _line(system_prompt: str, which: str, language, participant_gender, friend_gender, history=()) -> str:
-    lang, rules = _rules(language, participant_gender, friend_gender)
+def _line(system_prompt: str, which: str, language, participant_gender, friend_gender, history=(),
+          interviewer_gender=None) -> str:
+    lang, rules = _rules(language, participant_gender, friend_gender, interviewer_gender)
     user = _format(history) or "(The conversation has not started yet.)"
     line = llm_line.request_line(system_prompt.format(**rules), user)
     return line if _clean(line) else _fallback(lang, participant_gender, which)
@@ -97,18 +106,72 @@ def _format(history) -> str:
     return "\n".join(f"{names[h['speaker']]}: {h['text']}" for h in history)
 
 
-def opener(language: str = "he", participant_gender=None, friend_gender=None) -> str:
-    return _line(OPENER_SYSTEM_PROMPT, "opener", language, participant_gender, friend_gender)
+def opener(language: str = "he", participant_gender=None, friend_gender=None, interviewer_gender=None) -> str:
+    return _line(OPENER_SYSTEM_PROMPT, "opener", language, participant_gender, friend_gender,
+                 interviewer_gender=interviewer_gender)
 
 
-def goodbye(history=(), language: str = "he", participant_gender=None, friend_gender=None) -> str:
-    return _line(GOODBYE_SYSTEM_PROMPT, "goodbye", language, participant_gender, friend_gender, history)
+def goodbye(history=(), language: str = "he", participant_gender=None, friend_gender=None,
+            interviewer_gender=None) -> str:
+    return _line(GOODBYE_SYSTEM_PROMPT, "goodbye", language, participant_gender, friend_gender, history,
+                 interviewer_gender)
 
 
-def follow_up(history: list, language: str = "he", participant_gender=None, friend_gender=None):
+def summary(history=(), language: str = "he", participant_gender=None, friend_gender=None,
+            interviewer_gender=None) -> str:
+    """The MI summary at the end: what the candidate told, in their terms. It may reflect the
+    feelings THEY named (all their answers are in, so it can't hint any more); the guardrail
+    still applies."""
+    lang, rules = _rules(language, participant_gender, friend_gender, interviewer_gender)
+    line = llm_line.request_line(SUMMARY_SYSTEM_PROMPT.format(**rules), _format(history))
+    if line and guardrail.check_rationale(line).passed:
+        return line
+    return _fallback(lang, participant_gender, "summary")
+
+
+def _about_interviewer(interviewer_gender) -> str:
+    return "עליה" if interviewer_gender == "female" else "עליו"
+
+
+def moment_question(question: str, answer: str, history=(), language: str = "he", participant_gender=None,
+                    friend_gender=None, interviewer_gender=None) -> str:
+    """The friend brings up one reacted moment by its content (question + answer only, never the
+    emotion or its cause) and asks openly what the interviewer felt and why."""
+    lang, rules = _rules(language, participant_gender, friend_gender, interviewer_gender)
+    user = (f"Conversation so far:\n{_format(history) or '(nothing yet)'}\n\n"
+            f"The moment to bring up -- the interview question: {question}\nThe candidate's answer: {answer}")
+    line = llm_line.request_line(MOMENT_SYSTEM_PROMPT.format(**rules), user)
+    if _clean(line):
+        return line
+    if lang == "en":
+        return f'And the question "{question}" -- what do you think was going on for the interviewer then, and why?'
+    return f'ומה לגבי השאלה "{question}"? מה לדעתך עבר {_about_interviewer(interviewer_gender)} כשענית, ולמה?'
+
+
+def reveal(moments: list, language: str = "he", participant_gender=None, friend_gender=None,
+           interviewer_gender=None) -> str:
+    """What the interviewer really felt at each moment, and why: the only friend line that names
+    feelings, said after the researcher approves it. moments: [{question, answer, emotion, trigger}]."""
+    lang, rules = _rules(language, participant_gender, friend_gender, interviewer_gender)
+    user = "\n".join(
+        f"- question: {m['question']} | answer: {m['answer']} | felt: {m['emotion']} "
+        f"({HEBREW_NAMES.get(m['emotion'], m['emotion'])}) | cause: {m.get('trigger') or '(none)'}"
+        for m in moments)
+    line = llm_line.request_line(REVEAL_SYSTEM_PROMPT.format(**rules), user)
+    if line and guardrail.check_rationale(line).passed:
+        return line
+    if lang == "en":
+        return " ".join(f'When you answered "{m["question"]}", the interviewer felt {m["emotion"].lower()}.'
+                        for m in moments)
+    return " ".join(f'כשענית על "{m["question"]}", מה שעבר {_about_interviewer(interviewer_gender)} היה '
+                    f'{HEBREW_NAMES.get(m["emotion"], m["emotion"])}.' for m in moments)
+
+
+def follow_up(history: list, language: str = "he", participant_gender=None, friend_gender=None,
+              interviewer_gender=None):
     """The friend's next open question, a fixed open one if the generated line was filtered,
     or None to close (NONE or an LLM failure)."""
-    _, rules = _rules(language, participant_gender, friend_gender)
+    _, rules = _rules(language, participant_gender, friend_gender, interviewer_gender)
     data = llm_line.request_json(FOLLOW_UP_SYSTEM_PROMPT.format(**rules), _format(history), ("follow_up",))
     line = data["follow_up"] if data else ""
     if not line or line.strip(" .").upper() == "NONE":

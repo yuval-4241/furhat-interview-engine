@@ -28,7 +28,6 @@ from evaluation import guardrail
 from connectors import llm_client
 from engine import llm_line
 from connectors import model_registry
-from engine import pe_check
 from engine import reaction_line
 from evaluation.question_bank import QuestionBank
 from engine.worker_common import WORKER_ID, log as _log, now as _now
@@ -165,7 +164,7 @@ def process_turn(turn: dict, session: dict) -> None:
     try:
         earlier = sorted(b44.list_records("Turn", {"session": session["id"]}, limit=200),
                          key=lambda t: t.get("order") or 0)
-        used = [t["target_emotion"] for t in earlier if t["id"] != turn["id"] and t.get("target_emotion")]
+        used = [t["target_emotion"] for t in earlier if t["id"] != turn["id"] and t.get("target_emotion")][-2:]
         speech = speech_context(session)
         proposal = build_proposal(turn["question_text"], turn.get("participant_answer", ""), session.get("mode"),
                                   used, session.get("language", "he"), speech["participant_gender"],
@@ -185,11 +184,13 @@ def process_turn(turn: dict, session: dict) -> None:
     _log(f"Turn {turn.get('order')}: proposed {proposal['target_emotion']} ({proposal['intensity']})")
 
 
-# ── robot_reacting -> awaiting_pe ───────────────────────────────────────────
+# ── robot_reacting -> done ──────────────────────────────────────────────────
 
 def react_turn(turn: dict, session: dict) -> None:
-    """Simulation/Mock: no robot, so the approved reaction just moves the turn on to the PE step."""
-    b44.update_record("Turn", turn["id"], {"status": "awaiting_pe"})
+    """Simulation/Mock: no robot, so the approved reaction just ends the turn. No PE question
+    any more: perspective-taking happens in the debrief (2026-11-19 spec, Q4)."""
+    b44.update_record("Turn", turn["id"], {"status": "done", "done_at": _now(),
+                                           "robot_line": turn.get("final_reply") or turn.get("proposed_reply", "")})
 
 
 def execute_command(cmd: dict, robot_connected: bool) -> None:
@@ -220,24 +221,6 @@ def execute_command(cmd: dict, robot_connected: bool) -> None:
             b44.update_record("RobotCommand", cmd["id"], {
                 "status": "error", "error_message": result["reason"]})
     _robot_wait_started.pop(cmd["id"], None)
-
-
-# ── awaiting_pe_check -> awaiting_feedback ──────────────────────────────────
-
-def check_pe(turn: dict, session: dict) -> None:
-    if session.get("mode") == "Mock":
-        graded = {"result": "Correct", "explanation": "Mock mode — no LLM call."}
-    else:
-        graded = pe_check.grade_pe_answer(turn.get("target_emotion", ""), turn.get("participant_pe_answer", ""),
-                                          turn.get("emotion_trigger", ""))
-    b44.update_record("Turn", turn["id"], {
-        "pe_result": graded["result"],
-        "pe_explanation": graded["explanation"],
-        "pe_reason_result": graded.get("reason_result", ""),
-        "pe_reason_explanation": graded.get("reason_explanation", ""),
-        "status": "awaiting_feedback",
-    })
-    _log(f"Turn {turn.get('order')}: PE {graded['result']}")
 
 
 # ── Persona ─────────────────────────────────────────────────────────────────
@@ -292,6 +275,31 @@ def apply_persona(session: dict, robot_connected: bool) -> None:
         _log(f"Session {session.get('session_code')}: persona not applied: {result['reason']}")
     if result["sent"] or result.get("bridge_error"):
         _personas_applied.add(session["id"])  # a bridge refusal (bad voice name) won't fix itself
+    if result["sent"]:
+        prepare_voice(session)
+
+
+def prepare_voice(session: dict) -> None:
+    """Have the skill synthesize the session's fixed lines now -- the opening script, the interview
+    questions in the participant's form, the "didn't hear" line -- so they start at once when said
+    (researcher decision 2026-11-19: a Gemini voice takes ~5 s a line). A failure only costs the
+    head start, so it never stops the session."""
+    try:
+        context = speech_context(session)
+        turns = b44.list_records("Turn", {"session": session["id"]}, sort="order")
+    except b44.RateLimited:
+        raise
+    except b44.Base44Error as e:
+        _log(f"Session {session.get('session_code')}: no voice head start: {e}")
+        return
+    spoken = {**session, **context}
+    texts = [conversation_flow._question_to_say(t, spoken) for t in turns
+             if t.get("question_text") and not t.get("generated_by_engine") and t.get("phase") in ("Opening", "Main")]
+    texts.append(conversation_flow.NOT_HEARD_LINE)
+    result = furhat_client.prepare(texts, language=session.get("language"), gender=context.get("robot_gender"),
+                                   listener_gender=context.get("participant_gender"))
+    if result["sent"]:
+        _log(f"Session {session.get('session_code')}: preparing {len(texts)} lines of speech ahead")
 
 
 # ── Hebrew gender of the robot's lines ──────────────────────────────────────
@@ -370,8 +378,7 @@ def poll_once(robot_connected: bool) -> bool:
             except b44.Base44Error as e:
                 _log(f"Command {cmd.get('type')}: Base44 error: {e}")
 
-    handlers = {"awaiting_engine": process_turn, "awaiting_pe_check": check_pe,
-                "robot_reacting": react_turn}
+    handlers = {"awaiting_engine": process_turn, "robot_reacting": react_turn}
     for session in sessions.values():
         with llm_client.model_override(model_registry.model_for_session(session)):
             try:

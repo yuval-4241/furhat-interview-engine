@@ -14,6 +14,10 @@ def fake(monkeypatch):
     monkeypatch.setattr(engine_worker.conversation_flow, "_heard", {})
     monkeypatch.setattr(engine_worker, "_robot_was_connected", False)
     monkeypatch.setattr(engine_worker, "_speech_context", {})
+    monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
+    monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "check_reply", lambda *a, **k: True)
+    # no real /prepare request to a robot from tests (a test that checks it patches it again)
+    monkeypatch.setattr(engine_worker.furhat_client, "prepare", lambda *a, **k: {"sent": False, "reason": "test"})
     monkeypatch.setattr(engine_worker.reaction_line, "generate",
                         lambda emotion, intensity, q, a, *rest, **k: f"reply:{emotion}")
     return store
@@ -190,31 +194,18 @@ def test_command_waits_for_robot_then_errors_after_timeout(fake, monkeypatch):
     assert fake.get("RobotCommand", cmd["id"])["status"] == "error"
 
 
-def test_react_turn_moves_to_awaiting_pe(fake):
+def test_react_turn_ends_the_turn(fake):
+    """Simulation/Mock: no robot and no PE question any more (2026-11-19 spec, Q4)."""
     session = fake.add("Session", status="Running", mode="Simulation")
-    turn = fake.add("Turn", session=session["id"], order=1, status="robot_reacting")
+    turn = fake.add("Turn", session=session["id"], order=1, status="robot_reacting", proposed_reply="יופי")
 
     engine_worker.react_turn(turn, session)
 
     assert fake.list_records("RobotCommand") == []
-    assert fake.get("Turn", turn["id"])["status"] == "awaiting_pe"
-
-
-def test_check_pe_writes_result(fake, monkeypatch):
-    session = fake.add("Session", status="Running", mode="Simulation")
-    turn = fake.add("Turn", session=session["id"], order=1, status="awaiting_pe_check",
-                    target_emotion="HAPPINESS", participant_pe_answer="התלהבת")
-    monkeypatch.setattr(engine_worker.pe_check, "grade_pe_answer",
-                        lambda gt, ans, trigger="": {"result": "Partial", "explanation": "קרוב",
-                                                     "reason_result": "Partly", "reason_explanation": "בערך"})
-
-    engine_worker.check_pe(turn, session)
-
     saved = fake.get("Turn", turn["id"])
-    assert saved["pe_result"] == "Partial"
-    assert saved["pe_explanation"] == "קרוב"
-    assert saved["pe_reason_result"] == "Partly" and saved["pe_reason_explanation"] == "בערך"
-    assert saved["status"] == "awaiting_feedback"
+    assert saved["status"] == "done" and saved["robot_line"] == "יופי"
+
+
 
 
 def test_apply_persona_once_per_session(fake, monkeypatch):
@@ -534,3 +525,26 @@ def test_unexpected_error_in_one_session_does_not_stop_the_others(fake, monkeypa
 
     assert engine_worker.poll_once(True) is True  # must not raise
     assert seen == ["BAD", "GOOD"]
+
+
+def test_applying_the_persona_prepares_the_fixed_lines(fake, monkeypatch):
+    """2026-11-19: once the persona is set, the skill synthesizes the session's fixed lines ahead."""
+    session = fake.add("Session", status="Running", mode="Live", language="he")
+    fake.add("Turn", session=session["id"], order=1, phase="Opening", generated_by_engine=False,
+             question_text="נעים מאוד, ספר/י על עצמך.")
+    fake.add("Turn", session=session["id"], order=2, phase="Opening", generated_by_engine=True, question_text="")
+    fake.add("Turn", session=session["id"], order=3, phase="Main", question_text="ספר/י על הצלחה.")
+    monkeypatch.setattr(engine_worker, "speech_context",
+                        lambda s: {"participant_gender": "female", "robot_gender": "male", "participant_name": None})
+    monkeypatch.setattr(engine_worker.furhat_client, "set_persona",
+                        lambda *a, **k: {"sent": True, "reason": None, "bridge_error": False})
+    prepared = {}
+    monkeypatch.setattr(engine_worker.furhat_client, "prepare",
+                        lambda texts, **k: prepared.update(texts=texts, **k) or {"sent": True, "reason": None})
+    monkeypatch.setattr(engine_worker, "_personas_applied", set())
+
+    engine_worker.apply_persona(session, robot_connected=True)
+
+    assert prepared["texts"] == ["נעים מאוד, ספרי על עצמך.", "ספרי על הצלחה.",
+                                 engine_worker.conversation_flow.NOT_HEARD_LINE]
+    assert prepared["gender"] == "male" and prepared["listener_gender"] == "female"

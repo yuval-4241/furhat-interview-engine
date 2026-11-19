@@ -74,12 +74,12 @@ class FakeRobot:
     def _sent(self):
         return {"sent": self.connected, "reason": None if self.connected else "connection refused"}
 
-    def say(self, text, language=None, gender=None, gestures=True):
+    def say(self, text, language=None, gender=None, gestures=True, listener_gender=None):
         self.calls.append(("say", text))
         self.speech_gestures.append(gestures)
         return self._sent()
 
-    def react(self, emotion, intensity, text=None, language=None, gender=None):
+    def react(self, emotion, intensity, text=None, language=None, gender=None, listener_gender=None):
         self.calls.append(("react", emotion, intensity, text))
         return self._sent()
 

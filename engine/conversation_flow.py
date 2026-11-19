@@ -25,15 +25,16 @@ from connectors.lab_db import client as b44
 import config
 from connectors import furhat_client
 from engine import hebrew_gender
+from engine import interviewer
 from connectors import llm_client
-from engine import pe_check
-from engine import pe_feedback
 from engine import small_talk
 from engine.worker_common import WORKER_ID, log, now
 
 PBDI_CATEGORY = "Behavioral (PBDI)"
-# Friend-toned per-turn question (2026-11-17 spec; wording approved by the researcher 2026-11-17);
-# must match the website's sessionUtils.PE_QUESTION.
+# The per-turn PE question was asked after each reaction until 2026-11-19, when
+# perspective-taking moved to the end, into the friend debrief
+# (docs/superpowers/specs/2026-11-19-move-pe-to-end-design.md). Kept only so the
+# dialogue history of earlier sessions still reads right.
 PE_QUESTION = "שמת לב איך הגבתי? מה לדעתך עבר עליי?"
 NOT_HEARD_LINE = "סליחה, לא שמעתי. אפשר לחזור?"
 FINISHED = ("done", "skipped")
@@ -41,7 +42,7 @@ WAITING_FOR_RESEARCHER = ("awaiting_approval", "awaiting_feedback")
 HISTORY_TURNS = 10  # spec: the small-talk prompt sees the last 10 turns
 
 _robot_wait_started = {}  # turn id -> monotonic time the robot was first seen down
-_heard = {}  # (turn id, "answer" | "pe") -> text heard but not yet saved: a failed save must not lose it
+_heard = {}  # (turn id, "answer") -> text heard but not yet saved: a failed save must not lose it
 
 
 class RobotDown(Exception):
@@ -98,7 +99,9 @@ def _update(turn: dict, **fields) -> dict:
 
 
 def _say(text: str, session: dict, gestures: bool = True) -> None:
-    if not furhat_client.say(text, language=session.get("language"), gestures=gestures)["sent"]:
+    if not furhat_client.say(text, language=session.get("language"), gestures=gestures,
+                             gender=session.get("robot_gender"),
+                             listener_gender=session.get("participant_gender"))["sent"]:
         raise RobotDown()
 
 
@@ -141,7 +144,9 @@ def dialogue_history(turns: list, turn: dict) -> list:
     lines = []
     for t in earlier:
         if t.get("small_talk_log"):
-            lines.extend(t["small_talk_log"])
+            lines.extend(line for line in t["small_talk_log"] if line.get("text"))
+            if t.get("robot_line") and not any(line.get("text") == t["robot_line"] for line in t["small_talk_log"]):
+                lines.append({"speaker": "robot", "text": t["robot_line"]})  # a Main turn with follow-ups
             continue
         feedback = (t.get("final_feedback") or t.get("proposed_feedback")) if t.get("status") == "done" else None
         for speaker, text in (("robot", t.get("question_text")),
@@ -207,7 +212,7 @@ def _speak(turn, session, turns, propose):
         line = small_talk.generate_line(turn.get("phase"), position, total, turn.get("expects_answer") is not False,
                                         dialogue_history(turns, turn), session.get("language", "he"),
                                         session.get("participant_gender"), session.get("robot_gender"),
-                                        session.get("participant_name"))
+                                        session.get("participant_name"), session.get("id"))
         turn = _update(turn, question_text=line, engine_model=llm_client.current_model("lines"))
     _say(_question_to_say(turn, session), session)
     if turn.get("expects_answer") is False:
@@ -235,7 +240,9 @@ def _speak_scripted(turn, session, turns):
         if position > 1:
             reaction = small_talk.bridge(dialogue_history(turns, turn), session.get("language", "he"),
                                          session.get("participant_gender"), session.get("robot_gender"),
-                                         session.get("participant_name"))
+                                         session.get("participant_name"), session.get("id"))
+        if reaction and reaction[-1] not in ".!?":
+            reaction += "."  # the question stays its own sentence, so its prepared audio is found
         line = f"{reaction} {question}" if reaction else question
         turn = _update(turn, small_talk_log=[{"speaker": "robot", "text": line}],
                        engine_model=llm_client.current_model("lines"))
@@ -260,68 +267,136 @@ def _speak_debrief_opener(turn, session):
             log(f"Turn {turn.get('order')}: friend persona not applied ({result.get('reason')})")
     else:
         log(f"Turn {turn.get('order')}: FRIEND_FACE/FRIEND_VOICE not set - the debrief keeps the current face")
-    line = debrief.opener(session.get("language", "he"), session.get("participant_gender"), _friend_gender(session))
+    line = debrief.opener(session.get("language", "he"), session.get("participant_gender"), _friend_gender(session),
+                          interviewer_gender=session.get("robot_gender"))
     turn = _update(turn, question_text=line, small_talk_log=[{"speaker": "robot", "text": line}],
                    engine_model=llm_client.current_model("lines"))
     _say(line, session)
     return _update(turn, status="listening")
 
 
+# ── The reflection phase (2026-11-19 spec: perspective-taking happens only here) ──
+# One Debrief turn; each friend line in small_talk_log is tagged so a re-run knows where
+# it is: "moment" (the reacted turn it brings up), "summary", "reveal", "goodbye".
+# Order: opener + open follow-ups -> every reacted moment in interview order (+ at most
+# DEBRIEF_MAX_MOMENT_FOLLOW_UPS each) -> summary + extraction -> the reveal waits for the
+# researcher (awaiting_feedback) -> reveal + goodbye (robot_feedback) -> done.
+
+def _friend_args(session: dict) -> tuple:
+    return session.get("language", "he"), session.get("participant_gender"), _friend_gender(session)
+
+
+def _reacted_turns(turns: list) -> list:
+    """The interview moments the robot reacted to, in interview order."""
+    return [t for t in sorted(turns, key=_order)
+            if t.get("phase") == "Main" and t.get("target_emotion") and t.get("status") == "done"]
+
+
+def _debrief_wrapped(turn: dict) -> bool:
+    """The friend already summarised: only the extraction / reveal / goodbye may be left."""
+    return any(line.get("summary") for line in turn.get("small_talk_log") or [])
+
+
 def _debrief_reply(turn, session, turns):
-    """After the candidate told something: one more open question (at most
-    DEBRIEF_MAX_FOLLOW_UPS), or close the debrief."""
-    if _debrief_closed(turn):
-        return _finish_debrief(turn, session, turns, turn["small_talk_log"])
+    """After the candidate told something: the friend's next line."""
+    if _debrief_wrapped(turn):
+        return _wrap_up(turn, session, turns, turn["small_talk_log"])
     convo = _small_talk_log(turn) + [{"speaker": "participant", "text": turn["participant_answer"]}]
-    follow_ups = sum(1 for line in convo if line["speaker"] == "robot") - 1
-    line = None
-    if follow_ups < config.DEBRIEF_MAX_FOLLOW_UPS:
-        line = debrief.follow_up(convo, session.get("language", "he"), session.get("participant_gender"),
-                                 _friend_gender(session))
-    if line:
-        return _update(turn, small_talk_log=convo + [{"speaker": "robot", "text": line}],
-                       engine_model=llm_client.current_model("lines"), status="robot_speaking")
-    return _finish_debrief(turn, session, turns, convo)
+    return _debrief_next(turn, session, turns, convo)
 
 
-def _debrief_closed(turn: dict) -> bool:
-    """The friend already said goodbye (only the extraction may be left: a Retry re-runs just that)."""
-    log_ = turn.get("small_talk_log") or []
-    return bool(log_) and bool(log_[-1].get("goodbye"))
-
-
-def _finish_debrief(turn, session, turns, convo):
-    """Goodbye, then the moments the candidate told, matched to turns and graded. The goodbye
-    is saved (marked) before the extraction, so a Retry after a failed extraction only
-    extracts again: no second goodbye, no new question, the same story."""
-    if _debrief_closed(turn):
-        convo = turn["small_talk_log"]
+def _debrief_next(turn, session, turns, convo):
+    """The next friend line (a follow-up, or the next reacted moment), or the wrap-up. Also
+    after silence: then there is no follow-up, the friend moves on."""
+    robot = [line for line in convo if line["speaker"] == "robot"]
+    current = robot[-1].get("moment") if robot else None
+    answered = convo[-1]["speaker"] == "participant"
+    if current is None:
+        may_follow_up = len(robot) - 1 < config.DEBRIEF_MAX_FOLLOW_UPS
     else:
-        bye = debrief.goodbye(convo, session.get("language", "he"), session.get("participant_gender"),
-                              _friend_gender(session))
-        convo = convo + [{"speaker": "robot", "text": bye, "goodbye": True}]
+        may_follow_up = sum(1 for line in robot if line.get("moment") == current) - 1 \
+            < config.DEBRIEF_MAX_MOMENT_FOLLOW_UPS
+    if answered and may_follow_up:
+        line = debrief.follow_up(convo, *_friend_args(session), interviewer_gender=session.get("robot_gender"))
+        if line:
+            return _friend_asks(turn, convo, line, current)
+    raised = {line.get("moment") for line in robot}
+    for t in _reacted_turns(turns):
+        if t.get("order") not in raised:
+            line = debrief.moment_question(_question_to_say(t, session), t.get("participant_answer", ""), convo,
+                                           *_friend_args(session), interviewer_gender=session.get("robot_gender"))
+            return _friend_asks(turn, convo, line, t.get("order"))
+    return _wrap_up(turn, session, turns, convo)
+
+
+def _friend_asks(turn, convo, line, moment):
+    tagged = {"speaker": "robot", "text": line, **({"moment": moment} if moment is not None else {})}
+    return _update(turn, small_talk_log=convo + [tagged], engine_model=llm_client.current_model("lines"),
+                   status="robot_speaking")
+
+
+def _wrap_up(turn, session, turns, convo):
+    """The summary (said once), then the moments extracted and graded from the conversation so
+    far -- before the reveal, so the reveal never counts as an answer. A re-run after a failed
+    extraction only extracts again."""
+    if not _debrief_wrapped(turn):
+        if not any(line["speaker"] == "participant" for line in convo):
+            return _skip(turn, "no_answer")
+        line = debrief.summary(convo, *_friend_args(session), interviewer_gender=session.get("robot_gender"))
+        convo = convo + [{"speaker": "robot", "text": line, "summary": True}]
         turn = _update(turn, small_talk_log=convo)
-        _say(bye, session)
+        _say(line, session)
+    else:
+        convo = turn["small_talk_log"]
     try:
         moments = _with_one_retry(lambda: debrief.extract_moments(convo, turns))
     except Exception as e:
         return _fail(turn, e)
     log(f"Turn {turn.get('order')}: debrief moments: {len(moments)}")
-    return _update(turn, debrief_moments=moments, engine_model=llm_client.current_model("judgment"),
-                   status="done", done_at=now())
+    turn = _update(turn, debrief_moments=moments, engine_model=llm_client.current_model("judgment"))
+    reacted = _reacted_turns(turns)
+    if not reacted:
+        return _goodbye(turn, session)
+    line = debrief.reveal([{"question": _question_to_say(t, session), "answer": t.get("participant_answer", ""),
+                            "emotion": t["target_emotion"], "trigger": t.get("emotion_trigger", "")}
+                           for t in reacted], *_friend_args(session), interviewer_gender=session.get("robot_gender"))
+    return _update(turn, proposed_feedback=line, engine_responded_at=now(), status="awaiting_feedback")
+
+
+def _goodbye(turn, session):
+    convo = _small_talk_log(turn)
+    if not any(line.get("goodbye") for line in convo):
+        bye = debrief.goodbye(convo, *_friend_args(session), interviewer_gender=session.get("robot_gender"))
+        turn = _update(turn, small_talk_log=convo + [{"speaker": "robot", "text": bye, "goodbye": True}])
+        _say(bye, session)
+    return _update(turn, status="done", done_at=now())
+
+
+def _reveal(turn, session):
+    """robot_feedback on the Debrief turn (the researcher approved the reveal): say it, then goodbye."""
+    convo = _small_talk_log(turn)
+    if not any(line.get("reveal") for line in convo):
+        text = turn.get("final_feedback") or turn.get("proposed_feedback", "")
+        turn = _update(turn, small_talk_log=convo + [{"speaker": "robot", "text": text, "reveal": True}])
+        _say(text, session)
+    return _goodbye(turn, session)
 
 
 def _listen_answer(turn, session, turns, propose):
     """listening: the participant's answer."""
-    if turn.get("phase") == "Debrief" and _debrief_closed(turn):  # Retry after a failed extraction
-        return _finish_debrief(turn, session, turns, turn["small_talk_log"])
+    if turn.get("phase") == "Debrief" and _debrief_wrapped(turn):  # Retry after a failed extraction
+        return _wrap_up(turn, session, turns, turn["small_talk_log"])
     key = (turn["id"], "answer")
     if key in _heard:  # a retry after a failed save: don't ask the participant again
         text, skip_reason = _heard[key], None
     else:
         text, skip_reason = _listen_for(_line_to_say(turn, session), session)
-    if skip_reason and _pending_follow_up(turn) and turn.get("phase") == "Debrief":
-        return _finish_debrief(turn, session, turns, _small_talk_log(turn))  # their story is in already
+    if skip_reason and turn.get("phase") == "Debrief":
+        return _debrief_next(turn, session, turns, _small_talk_log(turn))  # no answer: the friend moves on
+    if skip_reason and _pending_follow_up(turn) and turn.get("phase") == "Main":
+        # no reply to a follow-up probe: move on with what they said so far
+        silent = _small_talk_log(turn) + [{"speaker": "participant", "text": "", "silent": True}]
+        return _update(turn, small_talk_log=silent, status="engine_processing")
     if skip_reason and _pending_follow_up(turn):
         return _update(turn, status="done", done_at=now())  # no reply to a follow-up: just move on
     if skip_reason:
@@ -347,23 +422,60 @@ def _fail(turn: dict, error: Exception) -> dict:
 
 
 def _process(turn, session, turns, propose):
-    """engine_processing, three cases: after the PE answer (grade + feedback); after a
-    small-talk answer (done: the next line is the reply); after a Main answer (PBDI
-    proposal for approval, or a content-only acknowledgement)."""
-    if turn.get("participant_pe_answer"):
-        return _grade_pe(turn, session)
+    """engine_processing: after a debrief or small-talk answer (the next line is the reply);
+    after a Main answer (PBDI proposal for approval, or a content-only acknowledgement)."""
     if turn.get("phase") == "Debrief":
         return _debrief_reply(turn, session, turns)
     if turn.get("generated_by_engine") or _is_scripted_opening(turn):
         return _small_talk_reply(turn, session, turns)
+    if turn.get("phase") == "Main":
+        turn, asks = _interviewer_layer(turn, session)
+        if asks:
+            return turn  # the follow-up probe is said next
     if turn.get("category") == PBDI_CATEGORY:
         return _propose(turn, session, propose, _emotions_shown(turns, turn))
     ack = acknowledgement.acknowledge(turn.get("question_text", ""), turn["participant_answer"],
                                       session.get("language", "he"), session.get("participant_gender"),
                                       session.get("robot_gender"))
+    _tone_check(session, turn, ack["line"])
     return _update(turn, robot_line=ack["line"], guardrail_flag=ack["guardrail_flag"],
                    guardrail_reason=ack["guardrail_reason"], engine_model=llm_client.current_model("lines"),
                    status="robot_speaking")
+
+
+def _interviewer_layer(turn, session):
+    """Main answers go through the interviewer emotion layer (docs/emotion_layer_plan.md): its
+    state and private note are logged; for missing CONTENT it asks a follow-up probe (at most
+    3 per question, decision C3). Returns (turn, True) when a probe is to be said next, else
+    (turn with the full answer -- every part joined, False). The layer never stops the interview."""
+    convo = _small_talk_log(turn) if turn.get("small_talk_log") else \
+        [{"speaker": "robot", "text": _question_to_say(turn, session)}]
+    if convo[-1]["speaker"] == "robot":
+        convo = convo + [{"speaker": "participant", "text": turn.get("participant_answer", "")}]
+    new_answer = convo[-1]["speaker"] == "participant" and convo[-1].get("text") and not convo[-1].get("silent")
+    if new_answer:
+        asked = [line["probe"] for line in convo if line.get("probe")]
+        try:
+            record = interviewer.process_answer(session, turn, turn.get("question_text", ""), convo, asked)
+        except Exception as e:
+            log(f"Turn {turn.get('order')}: interviewer layer skipped: {type(e).__name__}: {e}")
+            record = {}
+        if record.get("probe_text"):
+            probe = {"speaker": "robot", "text": record["probe_text"], "probe": record["probe"]}
+            return _update(turn, small_talk_log=convo + [probe], status="robot_speaking"), True
+    full = " ".join(line["text"] for line in convo if line["speaker"] == "participant" and line.get("text"))
+    fields = {"participant_answer": full}
+    if len(convo) > 2:
+        fields["small_talk_log"] = convo
+    return _update(turn, **fields), False
+
+
+def _tone_check(session, turn, reply):
+    """[DESIGN] the robot's line against the interviewer's logged emotions; a mismatch is logged."""
+    try:
+        interviewer.check_reply(session["id"], turn["id"], reply)
+    except Exception as e:
+        log(f"Turn {turn.get('order')}: tone check skipped: {e}")
 
 
 def _emotions_shown(turns: list, turn: dict) -> list:
@@ -386,7 +498,8 @@ def _small_talk_reply(turn, session, turns):
     if may_continue:
         line = small_talk.follow_up(turn.get("phase"), dialogue_history(turns, turn) + convo,
                                     session.get("language", "he"), session.get("participant_gender"),
-                                    session.get("robot_gender"), session.get("participant_name"))
+                                    session.get("robot_gender"), session.get("participant_name"),
+                                    session.get("id"))
     if line:
         return _update(turn, small_talk_log=convo + [{"speaker": "robot", "text": line}],
                        engine_model=llm_client.current_model("lines"), status="robot_speaking")
@@ -409,12 +522,11 @@ def _propose(turn, session, propose, used_emotions):
 
 
 def _react(turn, session, turns, propose):
-    """robot_reacting (set by the researcher's Approve): emotion + reply, then the fixed PE question."""
+    """robot_reacting (set by the researcher's Approve): emotion + reply, then the turn ends.
+    No PE question any more: perspective-taking happens in the debrief (2026-11-19 spec)."""
     done = b44.list_records("RobotCommand", {"turn": turn["id"], "type": "say_with_gesture", "status": "done"}, limit=1)
-    if done:
-        # Retry after a robot drop on the PE question: the reaction already played, never repeat it (P5).
-        _say(PE_QUESTION, session, gestures=False)
-        return _update(turn, robot_line=done[0]["text"], status="pe_listening")
+    if done:  # Retry after the reaction already played: never repeat it (P5), just close the turn
+        return _update(turn, robot_line=done[0]["text"], status="done", done_at=now())
     text = turn.get("final_reply") or turn.get("proposed_reply", "")
     count = len(b44.list_records("RobotCommand", {"session": session["id"]}, limit=1000))
     cmd = b44.create_record("RobotCommand", {
@@ -424,54 +536,20 @@ def _react(turn, session, turns, propose):
         "status": "sent", "sent_at": now(),
     })
     result = furhat_client.react(turn["target_emotion"], int(turn["intensity"]), text=text,
-                                 language=session.get("language"))
+                                 language=session.get("language"), gender=session.get("robot_gender"),
+                                 listener_gender=session.get("participant_gender"))
     if not result["sent"]:
         b44.update_record("RobotCommand", cmd["id"], {"status": "error", "error_message": result["reason"]})
         raise RobotDown()
     b44.update_record("RobotCommand", cmd["id"], {"status": "done", "completed_at": now()})
-    _say(PE_QUESTION, session, gestures=False)
-    return _update(turn, robot_line=text, status="pe_listening")
-
-
-def _listen_pe(turn, session, turns, propose):
-    """pe_listening: the participant's guess. Silence/bad ASR skips the turn (plan decision P6)."""
-    key = (turn["id"], "pe")
-    if key in _heard:
-        text, skip_reason = _heard[key], None
-    else:
-        text, skip_reason = _listen_for(PE_QUESTION, session, backchannel=False)
-    if skip_reason:
-        return _skip(turn, f"pe_{skip_reason}")
-    _heard[key] = text
-    log(f"Turn {turn.get('order')}: heard PE answer: {text}")
-    saved = _update(turn, participant_pe_answer=text, pe_submitted_at=now(), status="engine_processing")
-    _heard.pop(key, None)
-    return saved
-
-
-def _grade_pe(turn, session):
-    """Correct/Partial/Wrong + the feedback line, then wait for the researcher's Approve."""
-    try:
-        graded = _with_one_retry(
-            lambda: pe_check.grade_pe_answer(turn.get("target_emotion", ""), turn["participant_pe_answer"],
-                                             turn.get("emotion_trigger", "")))
-    except Exception as e:
-        return _fail(turn, e)
-    feedback = pe_feedback.generate_feedback(turn.get("target_emotion", ""), turn.get("question_text", ""),
-                                             turn.get("participant_answer", ""), turn["participant_pe_answer"],
-                                             graded["result"], session.get("language", "he"),
-                                             session.get("participant_gender"), session.get("robot_gender"))
-    log(f"Turn {turn.get('order')}: PE {graded['result']}")
-    return _update(turn, pe_result=graded["result"], pe_explanation=graded["explanation"],
-                   pe_reason_result=graded.get("reason_result", ""),
-                   pe_reason_explanation=graded.get("reason_explanation", ""),
-                   proposed_feedback=feedback["line"], pe_answer_why=feedback["reason"],
-                   engine_model=llm_client.current_model("judgment"),
-                   engine_responded_at=now(), status="awaiting_feedback")
+    return _update(turn, robot_line=text, status="done", done_at=now())
 
 
 def _give_feedback(turn, session, turns, propose):
-    """robot_feedback (set by the researcher's Approve): the robot reveals what it felt."""
+    """robot_feedback (set by the researcher's Approve): the friend's reveal on the Debrief turn;
+    on a turn from before 2026-11-19, the robot's per-turn feedback."""
+    if turn.get("phase") == "Debrief":
+        return _reveal(turn, session)
     _say(turn.get("final_feedback") or turn.get("proposed_feedback", ""), session)
     return _update(turn, status="done", done_at=now())
 
@@ -483,6 +561,5 @@ _HANDLERS = {
     "listening": _listen_answer,
     "engine_processing": _process,
     "robot_reacting": _react,
-    "pe_listening": _listen_pe,
     "robot_feedback": _give_feedback,
 }

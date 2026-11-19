@@ -1,0 +1,100 @@
+{
+ "answers": [
+  {
+   "text": "When our release broke I traced the bug, fixed it and we shipped on time.",
+   "appraisal": {
+    "paraphrase": "traced a release bug, fixed it, shipped on time",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [
+     {
+      "value": "responsibility",
+      "direction": "shown",
+      "evidence": "fixed it herself"
+     }
+    ],
+    "capabilities": [
+     {
+      "capability": "debugging",
+      "direction": "shown",
+      "evidence": "traced the bug"
+     }
+    ],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  },
+  {
+   "text": "I led the onboarding of two juniors; I wrote a guide and both were independent in a month.",
+   "appraisal": {
+    "paraphrase": "led onboarding of two juniors with a guide",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [
+     {
+      "value": "cooperation",
+      "direction": "shown",
+      "evidence": "helped juniors"
+     }
+    ],
+    "capabilities": [
+     {
+      "capability": "mentoring",
+      "direction": "shown",
+      "evidence": "wrote a guide"
+     }
+    ],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  },
+  {
+   "text": "A customer complained about a report; I rebuilt it and he renewed the contract.",
+   "appraisal": {
+    "paraphrase": "rebuilt a report for a customer, contract renewed",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [
+     {
+      "value": "achievement",
+      "direction": "shown",
+      "evidence": "rebuilt the report"
+     }
+    ],
+    "capabilities": [
+     {
+      "capability": "reporting",
+      "direction": "shown",
+      "evidence": "rebuilt it"
+     }
+    ],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "answers": [
+  {
+   "text": "In my free time I run marathons; last spring I organised a charity run at work.",
+   "appraisal": {
+    "paraphrase": "runs marathons, organised a charity run at work",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": "marathon running"
+   }
+  }
+ ]
+}

@@ -98,3 +98,52 @@ def test_filtered_follow_up_falls_back_to_an_open_question(monkeypatch):
     history = [{"speaker": "robot", "text": "איך היה?"}, {"speaker": "participant", "text": "סיפרתי על הפרויקט"}]
     monkeypatch.setattr(debrief.llm_line, "request_json", lambda *a, **k: {"follow_up": "והוא כעס?"})
     assert debrief.follow_up(history) == debrief_prompt.FALLBACK_LINES["he"]["neutral"]["follow_up"]
+
+
+# ── The reflection phase (2026-11-19 spec) ───────────────────────────────────
+MOMENT = {"question": "ספרי על פעם שלא הסכמת עם מנהלת.", "answer": "עצרתי שחרור בלי בדיקות.",
+          "emotion": "SURPRISE", "trigger": "The candidate stopped a release without tests."}
+
+
+def test_moment_question_is_built_from_content_only(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(debrief.llm_line, "request_line",
+                        lambda system, user: seen.update(system=system, user=user) or "סיפרת לו שעצרת את השחרור. מה לדעתך עבר עליו אז, ולמה?")
+    line = debrief.moment_question(MOMENT["question"], MOMENT["answer"], [], "he", "female", "female", "male")
+    assert line.startswith("סיפרת לו")
+    assert MOMENT["question"] in seen["user"] and MOMENT["answer"] in seen["user"]
+    assert "SURPRISE" not in seen["user"] + seen["system"] and "stopped a release" not in seen["user"]
+    assert "masculine forms (הוא" in seen["system"]  # the interviewer's gender
+
+
+def test_moment_question_that_names_a_feeling_falls_back_to_the_question(monkeypatch):
+    monkeypatch.setattr(debrief.llm_line, "request_line", lambda system, user: "הוא היה מופתע כשסיפרת, נכון?")
+    line = debrief.moment_question(MOMENT["question"], MOMENT["answer"], [], "he", "female", "female", "female")
+    assert MOMENT["question"] in line and "עליה" in line
+    assert not debrief.mentions_emotion(line)
+
+
+def test_summary_may_reflect_the_feelings_the_candidate_named(monkeypatch):
+    monkeypatch.setattr(debrief.llm_line, "request_line", lambda system, user: "סיפרת שלדעתך הוא הופתע.")
+    assert debrief.summary([{"speaker": "participant", "text": "הוא הופתע"}], "he") == "סיפרת שלדעתך הוא הופתע."
+
+
+def test_summary_flagged_by_the_guardrail_falls_back(monkeypatch):
+    monkeypatch.setattr(debrief.llm_line, "request_line", lambda system, user: "You seemed nervous, but fine.")
+    assert debrief.summary([], "en") == debrief_prompt.FALLBACK_LINES["en"]["neutral"]["summary"]
+
+
+def test_reveal_names_each_feeling_and_its_cause(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(debrief.llm_line, "request_line",
+                        lambda system, user: seen.update(system=system, user=user) or "כשסיפרת על השחרור הוא הופתע.")
+    assert debrief.reveal([MOMENT], "he", "female", "female", "male") == "כשסיפרת על השחרור הוא הופתע."
+    assert "SURPRISE (הפתעה)" in seen["user"] and MOMENT["trigger"] in seen["user"]
+    assert "right or wrong" in seen["system"]
+
+
+def test_reveal_fallback_names_every_moment(monkeypatch):
+    monkeypatch.setattr(debrief.llm_line, "request_line", lambda system, user: None)
+    two = [MOMENT, {**MOMENT, "question": "מה החוזקה שלך?", "emotion": "HAPPINESS"}]
+    line = debrief.reveal(two, "he", "female", "female", "female")
+    assert "הפתעה" in line and "שמחה" in line and "מה החוזקה שלך?" in line and "עליה" in line

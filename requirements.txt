@@ -6,3 +6,4 @@ scipy
 pydantic
 pytest
 requests
+pyyaml

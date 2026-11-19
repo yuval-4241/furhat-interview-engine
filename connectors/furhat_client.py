@@ -19,18 +19,27 @@ import config
 TIMEOUT = 2.0  # seconds -- same budget robot_bridge.py uses
 
 
-def say(text: str, language: str = None, gender: str = None, gestures: bool = True) -> dict:
+def say(text: str, language: str = None, gender: str = None, gestures: bool = True,
+        listener_gender: str = None) -> dict:
     """gestures: small content-blind nods/brow raises at some sentence starts;
-    off for the PE question, where any extra movement could mix into the emotion."""
+    off for the PE question, where any extra movement could mix into the emotion.
+    gender (the robot's) and listener_gender (the participant's): a Gemini voice reads
+    gender-dependent Hebrew words (שלומך, שמחה) by them (2026-11-19)."""
     payload = {"text": text, "gestures": gestures}
     if language:
         payload["language"] = language
     if gender:
         payload["gender"] = gender
-    return _post("/say", payload)
+    if listener_gender:
+        payload["listener_gender"] = listener_gender
+    payload["wait_seconds"] = config.ROBOT_REACT_WAIT_SECONDS
+    # Returns when the robot has finished speaking, so the /listen that usually
+    # follows can't cut the sentence off or hear the robot's own voice.
+    return _post("/say", payload, timeout=config.REACT_TIMEOUT_SECONDS)
 
 
-def react(emotion: str, intensity: int, text: str = None, language: str = None, gender: str = None) -> dict:
+def react(emotion: str, intensity: int, text: str = None, language: str = None, gender: str = None,
+          listener_gender: str = None) -> dict:
     payload = {"emotion": emotion, "intensity": intensity}
     if text:
         payload["text"] = text
@@ -38,9 +47,24 @@ def react(emotion: str, intensity: int, text: str = None, language: str = None, 
         payload["language"] = language
     if gender:
         payload["gender"] = gender
+    if listener_gender:
+        payload["listener_gender"] = listener_gender
     payload["wait_seconds"] = config.ROBOT_REACT_WAIT_SECONDS
     # Returns when the robot has finished the reaction and is back at neutral.
     return _post("/react", payload, timeout=config.REACT_TIMEOUT_SECONDS)
+
+
+def prepare(texts: list, language: str = None, gender: str = None, listener_gender: str = None) -> dict:
+    """Ask the skill to synthesize these lines now, without saying them, so they start at once
+    later (2026-11-19: a Gemini voice takes ~5 s a line). Returns immediately; never raises."""
+    payload = {"texts": list(texts)}
+    if language:
+        payload["language"] = language
+    if gender:
+        payload["gender"] = gender
+    if listener_gender:
+        payload["listener_gender"] = listener_gender
+    return _post("/prepare", payload)
 
 
 def play_gesture(gesture: dict) -> dict:

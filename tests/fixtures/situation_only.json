@@ -1,0 +1,44 @@
+{
+ "answers": [
+  {
+   "text": "There was a big outage at my last job, everything was down for hours.",
+   "appraisal": {
+    "paraphrase": "describes an outage at her last job",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 0,
+     "result": 0
+    },
+    "concrete_example": true,
+    "specific_details": false,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  },
+  {
+   "text": "I checked the logs and restarted the service.",
+   "appraisal": {
+    "paraphrase": "checked the logs and restarted the service",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 0
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

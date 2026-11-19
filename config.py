@@ -64,6 +64,8 @@ LLM_MODELS = {
     "gpt-4o-mini":  {"provider": "openai", "display_name": "GPT-4o mini"},
     "openai/gpt-oss-20b": {"provider": "openrouter", "display_name": "GPT-OSS 20B (OpenRouter)", "reasoning": True},
     "openai/gpt-5":       {"provider": "openrouter", "display_name": "GPT-5 (OpenRouter)", "reasoning": True, "fixed_temperature": True},
+    # Researcher decision 2026-11-19: the robot's lines, for natural Hebrew and correct gender forms.
+    "google/gemini-3.8-flash": {"provider": "openrouter", "display_name": "Gemini 3.8 Flash (OpenRouter)", "reasoning": True},
 }
 
 # Split by task: "judgment" = evaluator, emotion classifier, PE check;
@@ -73,6 +75,10 @@ LLM_MODELS = {
 LLM_ROLE_MODELS = {
     "judgment": os.environ.get("LLM_JUDGMENT_MODEL", ""),
     "lines": os.environ.get("LLM_LINES_MODEL", ""),
+    # The interviewer layer's per-answer appraisal (engine/appraisal.py): the candidate waits
+    # for it, so a fast model (researcher decision 2026-11-19: Gemini, ~2.5 s vs ~9 s for
+    # GPT-5). Empty -> the judgment model.
+    "appraisal": os.environ.get("LLM_APPRAISAL_MODEL", "") or os.environ.get("LLM_JUDGMENT_MODEL", ""),
 }
 REASONING_EFFORT = os.environ.get("REASONING_EFFORT", "low")  # low = faster; the participant is waiting
 REASONING_TOKEN_BUDGET = 2000
@@ -173,7 +179,7 @@ ROBOT_BRIDGE_BASE_URL = "http://localhost:8765"
 ROBOT_REACT_WAIT_SECONDS = 60  # the bridge's own wait (sent to the skill)
 REACT_TIMEOUT_SECONDS = 70     # the HTTP wait, a little longer than the bridge's
 LISTEN_TIMEOUT_MS = 10000
-LISTEN_END_SIL_MS = 3000
+LISTEN_END_SIL_MS = 5000  # researcher decision 2026-11-19: 3 s cut answers mid-thought
 LISTEN_MAX_SPEECH_MS = 120000
 
 # The listening gestures the researcher approved (listening_gestures.py review);
@@ -187,7 +193,15 @@ LISTENING_GESTURES_APPROVED_PATH = os.path.join(
 # he-IL-Chirp3-HD-* are Google TTS voices, synthesized by the skill
 # (researcher decision 2026-11-16: Charon = Daniel, Aoede = Noa).
 VOICE_GENDERS = {"AvriNeural": "male", "HilaNeural": "female", "Hila:DragonLatestNeural": "female",
-                 "he-IL-Chirp3-HD-Charon": "male", "he-IL-Chirp3-HD-Aoede": "female"}
+                 "he-IL-Chirp3-HD-Charon": "male", "he-IL-Chirp3-HD-Aoede": "female",
+                 # Gemini TTS voices (2026-11-19), synthesized by the interview skill.
+                 **{f"gemini-{v}": "female" for v in (
+                     "Achernar", "Aoede", "Autonoe", "Callirrhoe", "Despina", "Erinome", "Gacrux", "Kore",
+                     "Laomedeia", "Leda", "Pulcherrima", "Sulafat", "Vindemiatrix", "Zephyr")},
+                 **{f"gemini-{v}": "male" for v in (
+                     "Achird", "Algenib", "Algieba", "Alnilam", "Charon", "Enceladus", "Fenrir", "Iapetus",
+                     "Orus", "Puck", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Umbriel",
+                     "Zubenelgenubi")}}
 
 # ── Base44 lab app (frontend + DB the Engine polls) ─────────────────────────
 # The app never calls the Engine; the Engine polls entities through the REST
@@ -231,3 +245,4 @@ SMALL_TALK_MAX_FOLLOW_UPS = 3
 FRIEND_FACE = os.environ.get("FRIEND_FACE", "")
 FRIEND_VOICE = os.environ.get("FRIEND_VOICE", "")
 DEBRIEF_MAX_FOLLOW_UPS = 2
+DEBRIEF_MAX_MOMENT_FOLLOW_UPS = 1  # per reacted moment in the reflection (2026-11-19 spec)

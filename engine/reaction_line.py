@@ -14,6 +14,7 @@ from evaluation import guardrail
 from engine import llm_line
 from prompts.pe_check_prompt import HEBREW_NAMES, WORD_LISTS
 from prompts.reaction_line_prompt import FALLBACK_LINES, REACTION_LINE_SYSTEM_PROMPT, STRENGTHS
+from prompts.interviewer_appraisal_prompt import APPRAISALS
 
 
 def names_emotion(emotion: str, line: str) -> bool:
@@ -27,6 +28,7 @@ def generate(emotion: str, intensity: int, question: str, answer: str, language:
     lang = llm_line.language_or_default(language)
     system = REACTION_LINE_SYSTEM_PROMPT.format(
         emotion=emotion, strength=STRENGTHS.get(intensity, "clear"),
+        appraisal=APPRAISALS.get(emotion, "your genuine reaction to what they said"),
         language=llm_line.LANGUAGE_NAMES[lang],
         gender_rule=llm_line.gender_rule(lang, participant_gender, robot_gender))
     # TODO: verify Furhat /react hold time covers full speech duration

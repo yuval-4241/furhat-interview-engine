@@ -27,10 +27,14 @@ import re
 import config
 from evaluation import guardrail
 from connectors import llm_client
+from prompts.interviewer_appraisal_prompt import appraisal_table
 CORE_EMOTIONS = [
     "ANGER", "CONTEMPT", "DISGUST", "FEAR", "HAPPINESS", "SADNESS", "SURPRISE",
-    "EXCITED", "BORED", "SLEEPY", "CALM",
+    "EXCITED", "BORED", "SLEEPY",
 ]
+# CALM was removed (researcher decision 2026-11-19): a calm reaction sounded
+# strange in a job interview. EMOTION_TO_VALENCE and the PE check still know it,
+# so earlier sessions that showed it keep working.
 
 # Grounded in Schneider et al. (2025)'s circumplex quadrants: HAPPINESS/
 # EXCITED/CALM in the positive-valence quadrants (high- and low-arousal
@@ -65,18 +69,23 @@ INTENSITY_TO_AROUSAL = {1: "low", 2: "medium", 3: "high"}
 # cell: a parsing failure implies neither a positive nor a negative read.
 _FALLBACK = {"emotion": "SURPRISE", "intensity": 2, "trigger": ""}
 
+# Researcher decision 2026-11-19: the emotion is a real interviewer's appraisal of
+# the answer's CONTENT (prompts/interviewer_appraisal_prompt.py, grounded in
+# docs/literature/interviewer_judgment.md) -- no longer "independent of how good
+# or bad the answer is". Never from delivery (No-Masking).
 _SYSTEM_PROMPT = (
-    "You are classifying the emotional content of a job interview answer, "
-    "independent of how good or bad the answer is.\n\n"
+    "You are a job interviewer reacting to a candidate's answer. Decide which "
+    "emotion a real interviewer would feel from the CONTENT of the answer: "
+    "what it shows about the candidate's fit to the job and to the "
+    "organization's values, and its value or risk to the company.\n\n"
     "First, find the specific word or phrase in the answer that most "
-    "signals an emotion -- not the overall tone of a confident or "
-    "professional-sounding answer, just what's actually there. Generic "
-    "confident or professional phrasing on its own is not a signal of "
-    "happiness -- do not default to HAPPINESS just because an answer "
-    "sounds competent or matter-of-fact.\n\n"
-    "Then pick exactly one of these emotions that best fits: "
-    "ANGER, CONTEMPT, DISGUST, FEAR, HAPPINESS, SADNESS, SURPRISE, "
-    "EXCITED, BORED, SLEEPY, CALM. "
+    "drives that reaction -- what is actually there, not a general "
+    "impression. Generic confident or professional phrasing on its own is "
+    "not a reason for HAPPINESS.\n\n"
+    "Pick exactly one emotion, by what the answer's content shows:\n"
+    + appraisal_table(CORE_EMOTIONS) + "\n"
+    "Never from delivery: how long, fluent, confident, structured or polite "
+    "the answer is, its tone or wording style.\n\n"
     "Use the whole range: if the message lists emotions already shown in "
     "this session, prefer one that is not on that list, as long as it still "
     "fits the answer. "
@@ -84,7 +93,7 @@ _SYSTEM_PROMPT = (
     "must show the reaction visibly, so never 1.\n\n"
     "Respond with ONLY a JSON object of the exact shape: "
     '{"cue": "<the word or phrase, or \\"none\\" if truly nothing '
-    'stands out>", "emotion": "<ONE_OF_THE_11_WORDS_ABOVE>", '
+    'stands out>", "emotion": "<ONE_OF_THE_10_WORDS_ABOVE>", '
     '"intensity": <2 or 3>, "trigger": "<one short sentence: what in the '
     'CONTENT of the answer led to this emotion, e.g. \\"The candidate led a '
     'project alone as a junior.\\" Never about how they spoke.>"}'

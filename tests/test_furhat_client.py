@@ -47,6 +47,24 @@ def test_react_sends_emotion_intensity_and_optional_text(monkeypatch):
     assert "HAPPINESS" in captured["data"].decode("utf-8")
 
 
+def test_say_waits_until_the_robot_has_finished_speaking(monkeypatch):
+    # /say answers only when the speech is over, so a /listen sent right after it
+    # can't cut the sentence off or hear the robot's own voice.
+    captured = {}
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        captured["data"] = data
+        captured["timeout"] = timeout
+        return _FakeResponse(200)
+
+    monkeypatch.setattr(furhat_client.requests, "post", fake_post)
+    furhat_client.say("שלום")
+
+    body = json.loads(captured["data"].decode("utf-8"))
+    assert body["wait_seconds"] == config.ROBOT_REACT_WAIT_SECONDS
+    assert captured["timeout"] == config.REACT_TIMEOUT_SECONDS
+
+
 def test_say_omits_language_and_gender_when_not_given(monkeypatch):
     captured = {}
 
@@ -139,7 +157,7 @@ def test_listen_returns_bridge_result(monkeypatch):
 
     assert furhat_client.listen() == {"status": "ok", "text": "שלום"}
     assert seen["url"].endswith("/listen")
-    assert seen["body"] == {"timeout": 10000, "endSil": 3000, "maxSpeech": 120000, "backchannel": True}
+    assert seen["body"] == {"timeout": 10000, "endSil": 5000, "maxSpeech": 120000, "backchannel": True}
     assert seen["timeout"] > (10000 + 120000) / 1000  # HTTP wait covers the whole listen window
 
 
@@ -243,5 +261,34 @@ def test_react_waits_long_enough_for_the_whole_reaction(monkeypatch):
     furhat_client.react("SADNESS", 2, text="אוי")
     assert seen["timeout"] == config.REACT_TIMEOUT_SECONDS
     assert config.REACT_TIMEOUT_SECONDS > config.ROBOT_REACT_WAIT_SECONDS
+
+
+def test_say_and_react_send_who_speaks_and_who_listens(monkeypatch):
+    # The Gemini voice reads gender-dependent Hebrew words (שלומך, שמחה) by these (2026-11-19).
+    bodies = []
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        bodies.append(json.loads(data.decode("utf-8")))
+        return _FakeResponse(200)
+
+    monkeypatch.setattr(furhat_client.requests, "post", fake_post)
+    furhat_client.say("מה שלומך?", gender="female", listener_gender="male")
+    furhat_client.react("SADNESS", 2, text="אוי", gender="female", listener_gender="male")
     furhat_client.say("שלום")
-    assert seen["timeout"] == furhat_client.TIMEOUT
+    assert [(b.get("gender"), b.get("listener_gender")) for b in bodies] == \
+        [("female", "male"), ("female", "male"), (None, None)]
+
+
+def test_prepare_sends_the_lines_to_synthesize_ahead(monkeypatch):
+    """2026-11-19: the skill synthesizes the session's fixed lines in advance (Gemini TTS ~5 s a line)."""
+    seen = {}
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        seen.update(url=url, body=json.loads(data.decode("utf-8")))
+        return _FakeResponse(200)
+
+    monkeypatch.setattr(furhat_client.requests, "post", fake_post)
+    result = furhat_client.prepare(["שאלה א.", "שאלה ב?"], language="he", gender="female", listener_gender="male")
+    assert result["sent"] and seen["url"].endswith("/prepare")
+    assert seen["body"] == {"texts": ["שאלה א.", "שאלה ב?"], "language": "he", "gender": "female",
+                            "listener_gender": "male"}

@@ -19,6 +19,9 @@ def fake(monkeypatch):
                         f"{phase} {position}/{total}")
     monkeypatch.setattr(flow.acknowledgement, "acknowledge", lambda q, a, language="he", *genders: dict(ACK))
     monkeypatch.setattr(flow.small_talk, "follow_up", lambda *a, **k: None)
+    # the interviewer emotion layer: no LLM, no probe, no trace file (its own tests cover it)
+    monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
+    monkeypatch.setattr(flow.interviewer, "check_reply", lambda *a, **k: True)
     return store
 
 
@@ -430,45 +433,24 @@ def test_pbdi_llm_failure_once_then_success(fake, monkeypatch):
     assert fake.get("Turn", t["id"])["status"] == "awaiting_approval"
 
 
-def test_approved_reaction_then_pe_question_then_grade(fake, monkeypatch):
+def test_approved_reaction_then_done(fake, monkeypatch):
+    """2026-11-19 spec: no PE question after the reaction; the turn ends and the next one starts."""
     s = live_session(fake)
     t = pbdi_turn(fake, s, status="robot_reacting", participant_answer="תשובה", final_reply="איזה יופי!",
-                  target_emotion="HAPPINESS", intensity=2, pe_answer_why="הצלחתי בפרויקט")
-    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("התלהבת")]))
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer",
-                        lambda target, answer, trigger="": {"result": "Partial", "explanation": "קרוב",
-                                                            "reason_result": "", "reason_explanation": ""})
-    monkeypatch.setattr(flow.pe_feedback, "generate_feedback",
-                        lambda target, question, answer, guess, result, language="he", *genders:
-                        {"line": f"{target}/{answer}/{guess}/{result}", "reason": "סיפרת שהצלחת"})
-
-    assert run(fake, s, t) is False
-
-    saved = fake.get("Turn", t["id"])
-    assert robot.calls == [("react", "HAPPINESS", 2, "איזה יופי!"), ("say", flow.PE_QUESTION), ("listen",)]
-    assert robot.backchannels == [False]  # no nods while the participant guesses the emotion
-    assert robot.speech_gestures == [False]  # nor while the robot asks the PE question
-    assert fake.statuses(t["id"]) == ["pe_listening", "engine_processing", "awaiting_feedback"]
-    assert saved["robot_line"] == "איזה יופי!"
-    assert saved["participant_pe_answer"] == "התלהבת"
-    assert saved["pe_result"] == "Partial" and saved["pe_explanation"] == "קרוב"
-    assert saved["proposed_feedback"] == "HAPPINESS/תשובה/התלהבת/Partial"
-    assert saved["pe_answer_why"] == "סיפרת שהצלחת"
-    [cmd] = fake.list_records("RobotCommand", {"turn": t["id"]})
-    assert cmd["status"] == "done" and cmd["emotion"] == "HAPPINESS" and cmd["text"] == "איזה יופי!"
-
-
-def test_silent_pe_answer_skips_turn(fake, monkeypatch):
-    s = live_session(fake)
-    t = pbdi_turn(fake, s, status="robot_reacting", proposed_reply="יופי", target_emotion="CALM", intensity=1)
+                  target_emotion="HAPPINESS", intensity=2)
     robot = use_robot(monkeypatch, FakeRobot())
 
     assert run(fake, s, t) is True
 
     saved = fake.get("Turn", t["id"])
-    assert saved["status"] == "skipped" and saved["skip_reason"] == "pe_no_answer"
-    assert robot.said() == [flow.PE_QUESTION, flow.PE_QUESTION]
-    assert fake.list_records("RobotCommand", {"turn": t["id"]})[0]["status"] == "done"
+    assert robot.calls == [("react", "HAPPINESS", 2, "איזה יופי!")]
+    assert fake.statuses(t["id"]) == ["done"]
+    assert saved["robot_line"] == "איזה יופי!"
+    assert not saved.get("participant_pe_answer")
+    [cmd] = fake.list_records("RobotCommand", {"turn": t["id"]})
+    assert cmd["status"] == "done" and cmd["emotion"] == "HAPPINESS" and cmd["text"] == "איזה יופי!"
+
+
 
 
 def test_reaction_fails_when_robot_drops(fake, monkeypatch):
@@ -483,30 +465,8 @@ def test_reaction_fails_when_robot_drops(fake, monkeypatch):
     assert fake.list_records("RobotCommand", {"turn": t["id"]})[0]["status"] == "error"
 
 
-def test_pe_grading_failure_sets_engine_error(fake, monkeypatch):
-    s = live_session(fake)
-    t = pbdi_turn(fake, s, status="engine_processing", participant_answer="תשובה",
-                  participant_pe_answer="שמחת", target_emotion="HAPPINESS")
-    use_robot(monkeypatch, FakeRobot())
-
-    def boom(target, answer, trigger=""):
-        raise TimeoutError("LLM down")
-
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer", boom)
-
-    assert run(fake, s, t) is False
-    assert "LLM down" in fake.get("Turn", t["id"])["engine_error"]
 
 
-def test_approved_feedback_is_spoken_then_done(fake, monkeypatch):
-    s = live_session(fake)
-    t = pbdi_turn(fake, s, status="robot_feedback", proposed_feedback="הצעה", final_feedback="בעצם הרגשתי רוגע.")
-    robot = use_robot(monkeypatch, FakeRobot())
-
-    assert run(fake, s, t) is True
-
-    assert robot.said() == ["בעצם הרגשתי רוגע."]
-    assert fake.get("Turn", t["id"])["status"] == "done"
 
 
 def test_waiting_for_approval_does_nothing(fake, monkeypatch):
@@ -518,37 +478,20 @@ def test_waiting_for_approval_does_nothing(fake, monkeypatch):
     assert robot.calls == []
 
 
-def test_retry_after_pe_question_drop_does_not_repeat_reaction(fake, monkeypatch):
+def test_retry_after_a_played_reaction_does_not_repeat_it(fake, monkeypatch):
+    """The reaction played but the turn wasn't closed (e.g. a failed save): a Retry just closes it (P5)."""
     s = live_session(fake)
     t = pbdi_turn(fake, s, status="robot_reacting", participant_answer="תשובה", final_reply="איזה יופי!",
                   target_emotion="HAPPINESS", intensity=2)
+    fake.add("RobotCommand", session=s["id"], turn=t["id"], type="say_with_gesture", text="איזה יופי!",
+             status="done")
+    robot = use_robot(monkeypatch, FakeRobot())
 
-    class DropsOnSay(FakeRobot):
-        def say(self, text, language=None, gender=None, gestures=True):
-            self.calls.append(("say", text))
-            return {"sent": False, "reason": "connection refused"}
+    assert run(fake, s, t) is True
 
-    first = use_robot(monkeypatch, DropsOnSay())
-    assert run(fake, s, t) is False
-    assert fake.get("Turn", t["id"])["engine_error"] == "robot disconnected"
-    assert [c["status"] for c in fake.list_records("RobotCommand", {"turn": t["id"]})] == ["done"]
-    assert first.calls[0][0] == "react"
-
-    fake.update_record("Turn", t["id"], {"engine_error": ""})
-    second = use_robot(monkeypatch, FakeRobot(heard=[heard("שמחת")]))
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer",
-                        lambda target, answer, trigger="": {"result": "Correct", "explanation": "נכון"})
-    monkeypatch.setattr(flow.pe_feedback, "generate_feedback",
-                        lambda target, question, answer, guess, result, language="he", *genders:
-                        {"line": "כן", "reason": "כי"})
-
-    assert run(fake, s, t) is False
-
-    assert not [c for c in second.calls if c[0] == "react"]
-    assert second.said() == [flow.PE_QUESTION]
-    assert len(fake.list_records("RobotCommand", {"turn": t["id"]})) == 1
+    assert robot.calls == []
     saved = fake.get("Turn", t["id"])
-    assert saved["status"] == "awaiting_feedback" and saved["robot_line"] == "איזה יופי!"
+    assert saved["status"] == "done" and saved["robot_line"] == "איזה יופי!"
 
 
 def test_done_say_command_does_not_suppress_the_reaction(fake, monkeypatch):
@@ -556,11 +499,7 @@ def test_done_say_command_does_not_suppress_the_reaction(fake, monkeypatch):
     t = pbdi_turn(fake, s, status="robot_reacting", participant_answer="תשובה", final_reply="איזה יופי!",
                   target_emotion="HAPPINESS", intensity=2)
     fake.add("RobotCommand", session=s["id"], turn=t["id"], type="say", text="קריאה", status="done")
-    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("שמחת")]))
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer",
-                        lambda target, answer, trigger="": {"result": "Correct", "explanation": "נכון"})
-    monkeypatch.setattr(flow.pe_feedback, "generate_feedback",
-                        lambda *a: {"line": "כן", "reason": "כי"})
+    robot = use_robot(monkeypatch, FakeRobot())
 
     run(fake, s, t)
 
@@ -597,21 +536,6 @@ def test_answer_survives_a_failed_save_and_is_not_asked_again(fake, monkeypatch)
     assert flow._heard == {}
 
 
-def test_pe_answer_survives_a_failed_save_and_is_not_asked_again(fake, monkeypatch):
-    s = live_session(fake)
-    t = pbdi_turn(fake, s, status="pe_listening", participant_answer="תשובה", target_emotion="FEAR")
-    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("פחדת")]))
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer",
-                        lambda target, answer, trigger="": {"result": "Correct", "explanation": "נכון"})
-    monkeypatch.setattr(flow.pe_feedback, "generate_feedback", lambda *a: {"line": "כן", "reason": "כי"})
-    _fail_next_update(monkeypatch, fake, "participant_pe_answer")
-
-    with pytest.raises(fake.Base44Error):
-        run(fake, s, t)
-    run(fake, s, t)
-
-    assert fake.get("Turn", t["id"])["participant_pe_answer"] == "פחדת"
-    assert robot.calls.count(("listen",)) == 1
 
 
 def test_unexpected_status_sets_engine_error(fake, monkeypatch):
@@ -704,25 +628,8 @@ def test_unscripted_opening_unchanged(fake, monkeypatch):
 
 
 
-def test_pe_grade_saves_reason_fields(fake, monkeypatch):
-    s = live_session(fake)
-    t = pbdi_turn(fake, s, status="engine_processing", participant_answer="ישבתי בכלא", target_emotion="SURPRISE",
-                  intensity=2, emotion_trigger="Told about prison.", participant_pe_answer="הופתעת כי סיפרתי על הכלא")
-    seen = {}
-    monkeypatch.setattr(flow.pe_check, "grade_pe_answer",
-                        lambda target, answer, trigger="": seen.update(trigger=trigger) or
-                        {"result": "Correct", "explanation": "x", "reason_result": "Matches",
-                         "reason_explanation": "אותה סיבה"})
-    monkeypatch.setattr(flow.pe_feedback, "generate_feedback", lambda *a, **k: {"line": "נכון", "reason": "r"})
-    use_robot(monkeypatch, FakeRobot())
-    run(fake, s, t)
-    saved = fake.get("Turn", t["id"])
-    assert seen["trigger"] == "Told about prison."
-    assert saved["pe_reason_result"] == "Matches" and saved["pe_reason_explanation"] == "אותה סיבה"
 
 
-def test_pe_question_is_friend_toned():
-    assert flow.PE_QUESTION == "שמת לב איך הגבתי? מה לדעתך עבר עליי?"
 
 
 # ── Friend debrief (2026-11-17 spec) ─────────────────────────────────────────
@@ -737,6 +644,9 @@ def friend(monkeypatch):
     monkeypatch.setattr(flow.config, "FRIEND_VOICE", "he-IL-Chirp3-HD-Aoede")
     monkeypatch.setattr(flow.debrief, "opener", lambda *a, **k: "היי! איך היה הראיון?")
     monkeypatch.setattr(flow.debrief, "goodbye", lambda *a, **k: "יאללה, נתראה!")
+    monkeypatch.setattr(flow.debrief, "summary", lambda *a, **k: "סיכום.")
+    monkeypatch.setattr(flow.debrief, "moment_question", lambda question, *a, **k: f"רגע: {question}")
+    monkeypatch.setattr(flow.debrief, "reveal", lambda moments, *a, **k: "חשיפה: " + ",".join(m["emotion"] for m in moments))
     monkeypatch.setattr(flow.debrief, "extract_moments", lambda story, turns: [{"turn_order": 3}])
 
 
@@ -826,8 +736,8 @@ def test_debrief_retry_after_failed_extraction_does_not_replay(fake, monkeypatch
     monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: pytest.fail("no new question after the goodbye"))
     run(fake, s, t)
     saved = fake.get("Turn", t["id"])
-    assert robot.said().count("יאללה, נתראה!") == 1
-    assert saved["small_talk_log"] == log_before
+    assert robot.said().count("סיכום.") == 1 and robot.said().count("יאללה, נתראה!") == 1
+    assert saved["small_talk_log"][:len(log_before)] == log_before
     assert stories == [log_before] and saved["status"] == "done"
 
 
@@ -850,7 +760,7 @@ def test_debrief_retry_after_silence_close_does_not_listen_again(fake, monkeypat
     monkeypatch.setattr(flow.debrief, "extract_moments", lambda story, turns: [])
     run(fake, s, t)
     assert len([c for c in robot.calls if c[0] == "listen"]) == listens  # no new listen
-    assert robot.said().count("יאללה, נתראה!") == 1
+    assert robot.said().count("סיכום.") == 1 and robot.said().count("יאללה, נתראה!") == 1
     assert fake.get("Turn", t["id"])["status"] == "done"
 
 
@@ -861,7 +771,8 @@ def test_friend_keeps_the_interviewers_voice_and_gender(fake, monkeypatch, frien
     s = {**live_session(fake), "robot_gender": "female"}  # speech context, as engine_worker adds it
     t = debrief_turn(fake, s)
     seen = {}
-    monkeypatch.setattr(flow.debrief, "opener", lambda language, pg, friend_gender: seen.update(g=friend_gender) or "היי!")
+    monkeypatch.setattr(flow.debrief, "opener",
+                        lambda language, pg, friend_gender, **k: seen.update(g=friend_gender) or "היי!")
     monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: None)
     robot = use_robot(monkeypatch, FakeRobot(heard=[heard("היה בסדר")]))
     run(fake, s, t)
@@ -875,3 +786,162 @@ def test_emotions_shown_passes_whatever_exists_when_fewer_than_two():
     now_turn = {"order": 3}
     assert flow._emotions_shown([earlier, no_emotion, now_turn], now_turn) == ["CALM"]
     assert flow._emotions_shown([now_turn], now_turn) == []
+
+
+def test_the_robot_speaks_with_both_genders(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(flow.furhat_client, "say", lambda text, **k: seen.update(k) or {"sent": True})
+    flow._say("מה שלומך?", {"language": "he", "robot_gender": "female", "participant_gender": "male"})
+    assert seen["gender"] == "female" and seen["listener_gender"] == "male"
+
+
+
+def test_no_per_turn_pe_status_is_handled():
+    """2026-11-19 spec (Q4): pe_listening is gone; robot_feedback stays for the debrief's reveal."""
+    assert "pe_listening" not in flow._HANDLERS
+
+
+
+# ── The reflection phase (2026-11-19 spec) ───────────────────────────────────
+SILENCE = {"status": "no_speech", "text": ""}
+
+
+def reacted_turn(store, session, order, emotion, question):
+    return store.add("Turn", session=session["id"], order=order, phase="Main", status="done",
+                     category=flow.PBDI_CATEGORY, question_text=question, participant_answer=f"תשובה {order}",
+                     target_emotion=emotion, intensity=2, emotion_trigger=f"cause {order}")
+
+
+def run_until(store, session, turn, statuses=("done", "skipped", "awaiting_feedback"), max_runs=10):
+    for _ in range(max_runs):
+        if store.get("Turn", turn["id"])["status"] in statuses or store.get("Turn", turn["id"]).get("engine_error"):
+            return
+        run(store, session, turn)
+
+
+def test_reflection_goes_through_every_reaction_in_order_then_waits_for_the_reveal(fake, monkeypatch, friend):
+    s = live_session(fake)
+    reacted_turn(fake, s, 8, "HAPPINESS", "שאלה ב")
+    reacted_turn(fake, s, 5, "SURPRISE", "שאלה א")
+    fake.add("Turn", session=s["id"], order=6, phase="Main", status="done", question_text="בלי תגובה")
+    t = debrief_turn(fake, s)
+    stories = []
+    monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: None)
+    monkeypatch.setattr(flow.debrief, "extract_moments", lambda story, turns: stories.append(story) or [{"turn_order": 5}])
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("היה בסדר"), heard("הוא הופתע"), heard("הוא שמח")]))
+
+    run_until(fake, s, t)
+
+    saved = fake.get("Turn", t["id"])
+    assert robot.said() == ["היי! איך היה הראיון?", "רגע: שאלה א", "רגע: שאלה ב", "סיכום."]
+    assert saved["status"] == "awaiting_feedback"  # the reveal waits for the researcher (Q6)
+    assert saved["proposed_feedback"] == "חשיפה: SURPRISE,HAPPINESS"
+    assert saved["debrief_moments"] == [{"turn_order": 5}]
+    assert [line.get("moment") for line in saved["small_talk_log"] if line["speaker"] == "robot"] == [None, 5, 8, None]
+    assert stories[0][-1] == {"speaker": "robot", "text": "סיכום.", "summary": True}  # graded before the reveal
+
+
+def test_each_moment_gets_at_most_one_follow_up(fake, monkeypatch, friend):
+    s = live_session(fake)
+    reacted_turn(fake, s, 5, "SURPRISE", "שאלה א")
+    t = debrief_turn(fake, s)
+    monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: "ספרי עוד?")
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("טוב"), heard("ועוד"), heard("ועוד"),
+                                                   heard("הוא הופתע"), heard("כי"), heard("סוף")]))
+
+    run_until(fake, s, t)
+
+    said = robot.said()
+    moment_at = said.index("רגע: שאלה א")
+    assert said[1:moment_at] == ["ספרי עוד?", "ספרי עוד?"]  # the open part: DEBRIEF_MAX_FOLLOW_UPS
+    assert said[moment_at + 1:] == ["ספרי עוד?", "סיכום."]  # DEBRIEF_MAX_MOMENT_FOLLOW_UPS = 1
+
+
+def test_a_silent_opener_still_goes_through_the_moments(fake, monkeypatch, friend):
+    s = live_session(fake)
+    reacted_turn(fake, s, 5, "SURPRISE", "שאלה א")
+    t = debrief_turn(fake, s)
+    monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: None)
+    robot = use_robot(monkeypatch, FakeRobot(heard=[SILENCE, SILENCE, heard("הוא הופתע")]))  # opener: silence twice
+
+    run_until(fake, s, t)
+
+    assert "רגע: שאלה א" in robot.said()
+    assert fake.get("Turn", t["id"])["status"] == "awaiting_feedback"
+
+
+def test_approved_reveal_is_said_then_goodbye_then_done(fake, monkeypatch, friend):
+    s = live_session(fake)
+    t = debrief_turn(fake, s)
+    log_ = [{"speaker": "robot", "text": "היי!"}, {"speaker": "participant", "text": "טוב"},
+            {"speaker": "robot", "text": "סיכום.", "summary": True}]
+    fake.update_record("Turn", t["id"], {"status": "robot_feedback", "small_talk_log": log_,
+                                         "proposed_feedback": "הצעה", "final_feedback": "הוא הופתע כי…",
+                                         "debrief_moments": [{"turn_order": 5}]})
+    robot = use_robot(monkeypatch, FakeRobot())
+
+    assert run(fake, s, fake.get("Turn", t["id"])) is True
+
+    saved = fake.get("Turn", t["id"])
+    assert robot.said() == ["הוא הופתע כי…", "יאללה, נתראה!"]
+    assert saved["status"] == "done" and saved["debrief_moments"] == [{"turn_order": 5}]
+    assert saved["small_talk_log"][-2:] == [{"speaker": "robot", "text": "הוא הופתע כי…", "reveal": True},
+                                             {"speaker": "robot", "text": "יאללה, נתראה!", "goodbye": True}]
+
+
+def test_retry_after_the_reveal_does_not_say_it_again(fake, monkeypatch, friend):
+    s = live_session(fake)
+    t = debrief_turn(fake, s)
+    log_ = [{"speaker": "robot", "text": "סיכום.", "summary": True},
+            {"speaker": "robot", "text": "הוא הופתע.", "reveal": True}]
+    fake.update_record("Turn", t["id"], {"status": "robot_feedback", "small_talk_log": log_,
+                                         "final_feedback": "הוא הופתע."})
+    robot = use_robot(monkeypatch, FakeRobot())
+    run(fake, s, fake.get("Turn", t["id"]))
+    assert robot.said() == ["יאללה, נתראה!"]
+
+
+def test_a_bridge_without_a_full_stop_still_ends_its_sentence(fake, monkeypatch):
+    """The script question must stay its own sentence, so its prepared audio is found (2026-11-19)."""
+    s = live_session(fake)
+    fake.add("Turn", session=s["id"], order=1, phase="Opening", status="done", question_text="שלום.")
+    t = fake.add("Turn", session=s["id"], order=2, phase="Opening", generated_by_engine=False,
+                 expects_answer=True, status="queued", question_text="מה שלומך?")
+    monkeypatch.setattr(flow.small_talk, "bridge", lambda *a, **k: "פקקים זה מתיש")
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("טוב")]))
+    run(fake, s, t)
+    assert robot.calls[0] == ("say", "פקקים זה מתיש. מה שלומך?")
+
+
+# ── Interviewer emotion layer: follow-up probes on Main questions (2026-11-19) ──
+def test_a_main_answer_missing_content_gets_a_probe_then_moves_on_with_the_full_answer(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=4, phase="Main", status="listening", question_text="ספר/י על תקלה")
+    probes = iter([{"probe_text": "ומה את עשית שם, בעצמך?", "probe": "action"}, {"probe_text": ""}])
+    seen = []
+    monkeypatch.setattr(flow.interviewer, "process_answer",
+                        lambda session, turn, question, convo, asked, **k: seen.append((list(asked), convo[-1]["text"]))
+                        or next(probes))
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("הייתה השבתה"), heard("הפעלתי מחדש את השרת")]))
+    run(fake, s, t)
+    saved = fake.get("Turn", t["id"])
+    assert robot.said() == ["ומה את עשית שם, בעצמך?", ACK["line"]]
+    assert seen == [([], "הייתה השבתה"), (["action"], "הפעלתי מחדש את השרת")]
+    assert saved["participant_answer"] == "הייתה השבתה הפעלתי מחדש את השרת"
+    assert saved["status"] == "done"
+    assert [line.get("probe") for line in saved["small_talk_log"]] == [None, None, "action", None]
+
+
+def test_silence_after_a_probe_moves_on_with_what_was_said(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=4, phase="Main", status="listening", question_text="ספר/י על תקלה")
+    monkeypatch.setattr(flow.interviewer, "process_answer",
+                        lambda *a, **k: {"probe_text": "ואיך זה נגמר בסוף?", "probe": "result"})
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("הייתה השבתה")]))  # then silence
+    for _ in range(3):
+        if fake.get("Turn", t["id"])["status"] == "done":
+            break
+        run(fake, s, t)
+    saved = fake.get("Turn", t["id"])
+    assert saved["status"] == "done" and saved["participant_answer"] == "הייתה השבתה"
+    assert robot.said()[-1] == ACK["line"]

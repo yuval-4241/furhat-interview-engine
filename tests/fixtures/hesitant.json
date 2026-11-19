@@ -1,0 +1,30 @@
+{
+ "answers": [
+  {
+   "text": "Umm... I... I think... I fixed the, umm, the bug in the payment page and... it worked.",
+   "appraisal": {
+    "paraphrase": "fixed a payment page bug and it worked",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [
+     {
+      "capability": "debugging",
+      "direction": "shown",
+      "evidence": "fixed the payment bug"
+     }
+    ],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

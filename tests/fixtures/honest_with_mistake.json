@@ -1,0 +1,30 @@
+{
+ "answers": [
+  {
+   "text": "I once sent the wrong price list to a client. I called him that day, apologised and fixed the quote.",
+   "appraisal": {
+    "paraphrase": "sent a wrong price list, called the client, fixed the quote",
+    "response_form": "story",
+    "sar": {
+     "situation": 1,
+     "action": 1,
+     "result": 1
+    },
+    "concrete_example": true,
+    "specific_details": true,
+    "admitted_mistake": true,
+    "vague_all_success": false,
+    "values": [
+     {
+      "value": "honesty",
+      "direction": "shown",
+      "evidence": "told the client herself"
+     }
+    ],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

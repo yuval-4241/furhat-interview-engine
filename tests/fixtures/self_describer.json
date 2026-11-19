@@ -1,0 +1,44 @@
+{
+ "answers": [
+  {
+   "text": "I'm a great team player and very hard working.",
+   "appraisal": {
+    "paraphrase": "says she is a great team player",
+    "response_form": "self_description",
+    "sar": {
+     "situation": false,
+     "action": false,
+     "result": false
+    },
+    "concrete_example": false,
+    "specific_details": false,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  },
+  {
+   "text": "I just get along with everyone, really.",
+   "appraisal": {
+    "paraphrase": "says she gets along with everyone",
+    "response_form": "self_description",
+    "sar": {
+     "situation": false,
+     "action": false,
+     "result": false
+    },
+    "concrete_example": false,
+    "specific_details": false,
+    "admitted_mistake": false,
+    "vague_all_success": false,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

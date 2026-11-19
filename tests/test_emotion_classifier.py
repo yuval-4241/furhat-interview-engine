@@ -114,10 +114,10 @@ def test_bored_and_sleepy_map_to_low_valence():
         assert derive_valence(emotion) == "low"
 
 
-def test_core_emotions_includes_all_eleven_robot_gestures():
+def test_core_emotions_are_the_robot_gestures_without_calm():
     assert set(CORE_EMOTIONS) == {
         "ANGER", "CONTEMPT", "DISGUST", "FEAR", "HAPPINESS", "SADNESS", "SURPRISE",
-        "EXCITED", "BORED", "SLEEPY", "CALM",
+        "EXCITED", "BORED", "SLEEPY",
     }
 
 
@@ -178,3 +178,20 @@ def test_classifier_trigger_flagged_by_guardrail_is_dropped(monkeypatch):
 def test_classifier_prompt_asks_for_a_content_trigger():
     assert '"trigger"' in emotion_classifier._SYSTEM_PROMPT
     assert "CONTENT" in emotion_classifier._SYSTEM_PROMPT
+
+
+def test_calm_is_not_offered():
+    # Researcher decision 2026-11-19: a calm reaction sounded strange in a job interview.
+    assert "CALM" not in emotion_classifier.CORE_EMOTIONS
+    assert "CALM" not in emotion_classifier._SYSTEM_PROMPT
+    assert len(emotion_classifier.CORE_EMOTIONS) == 10
+
+
+def test_every_emotion_has_an_interviewer_appraisal_in_the_prompt():
+    """2026-11-19: the emotion is an interviewer's appraisal of the answer's content."""
+    from prompts.interviewer_appraisal_prompt import APPRAISALS
+    assert set(APPRAISALS) == set(emotion_classifier.CORE_EMOTIONS)
+    for emotion, row in APPRAISALS.items():
+        assert row in emotion_classifier._SYSTEM_PROMPT, emotion
+    assert "independent of how good or bad" not in emotion_classifier._SYSTEM_PROMPT
+    assert "Never from delivery" in emotion_classifier._SYSTEM_PROMPT

@@ -1,0 +1,44 @@
+{
+ "answers": [
+  {
+   "text": "Every project I touched was a big success and everyone loved working with me.",
+   "appraisal": {
+    "paraphrase": "everything she did succeeded",
+    "response_form": "self_description",
+    "sar": {
+     "situation": false,
+     "action": false,
+     "result": false
+    },
+    "concrete_example": false,
+    "specific_details": false,
+    "admitted_mistake": false,
+    "vague_all_success": true,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  },
+  {
+   "text": "Honestly I always deliver excellent results, that's just who I am.",
+   "appraisal": {
+    "paraphrase": "always delivers excellent results",
+    "response_form": "self_description",
+    "sar": {
+     "situation": false,
+     "action": false,
+     "result": false
+    },
+    "concrete_example": false,
+    "specific_details": false,
+    "admitted_mistake": false,
+    "vague_all_success": true,
+    "values": [],
+    "capabilities": [],
+    "interest_in_company": false,
+    "shared_interest": ""
+   }
+  }
+ ]
+}

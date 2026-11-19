@@ -59,7 +59,7 @@ set -a; source .env; set +a
 # alias engine='(cd ~/Documents/GitHub/conversation_engine && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)'
 
 # Read-only check that the website connection works (whichever LAB_BACKEND is set)
-python -c "import lab_db; print(lab_db.client.list_records('EngineHeartbeat'))"
+python -c "from connectors import lab_db; print(lab_db.client.list_records('EngineHeartbeat'))"
 
 # Run one conversation through the full graph (prints final state as JSON)
 python -m evaluation.graph
@@ -188,7 +188,9 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   Live sessions go to `conversation_flow` (`run_live_session`: turns run
   back to back unless the researcher pauses/ends the session); Simulation
   and Mock keep the typed-answer flow (`awaiting_engine` → proposal,
-  `robot_reacting` → `awaiting_pe`, `awaiting_pe_check` → `pe_check`).
+  `robot_reacting` → `done`). Since 2026-11-19 there is no per-turn PE
+  question in any mode: perspective-taking happens only in the debrief
+  (`docs/superpowers/specs/2026-11-19-move-pe-to-end-design.md`).
   Each proposal records `engine_model`. Polls every `WORKER_POLL_ACTIVE`
   (6 s) while a session is Running, `WORKER_POLL_IDLE` (20 s) when idle.
   Contract, status machine, MVP shortcuts and open questions:
@@ -230,13 +232,20 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   `emotion_trigger` (`emotion_classifier` now returns it): Matches / Partly /
   No / Missing (empty when no trigger). Surprise words count as Partial for
   a Fear target (the Furhat face limitation, 2026-11-17).
-- **`debrief.py`** — the friend debrief, the last turn of every Live
-  session (`phase` `Debrief`): the robot switches to the friend's face/voice
-  (`config.FRIEND_FACE` / `FRIEND_VOICE`) and never switches back, asks how
-  the interview went (at most 2 open follow-ups, lines that name a feeling
-  are replaced), says goodbye, and `extract_moments()` stores the moments the
-  candidate told, matched to turns and graded, as `debrief_moments`. Spec:
-  `docs/superpowers/specs/2026-11-17-friend-debrief-pe-design.md`.
+- **`debrief.py`** — the friend debrief = the reflection phase, the last
+  turn of every Live session (`phase` `Debrief`) and, since 2026-11-19, the
+  only place for perspective-taking. The robot switches to the friend's
+  face/voice (`config.FRIEND_FACE` / `FRIEND_VOICE`, never switched back);
+  the friend (reflective listening + MI style) asks how it went (≤2 open
+  follow-ups), brings up every reacted moment by its content
+  (`moment_question`, ≤1 follow-up each), summarises (`summary`);
+  `extract_moments()` grades what the candidate said per moment
+  (`debrief_moments`); the reveal of what the interviewer felt (`reveal`)
+  waits for the researcher's Approve (`awaiting_feedback`), then the friend
+  says it and goodbye. Lines other than the summary/reveal never name a
+  feeling. Specs: `2026-11-17-friend-debrief-pe-design.md`,
+  `2026-11-19-move-pe-to-end-design.md`; literature:
+  `docs/literature/reflective_listening_mi.md`.
 - **`hebrew_gender.py`** — masculine/feminine Hebrew wording helpers, driven
   by the participant's and the robot's gender (`engine_worker.speech_context`).
 - **`worker_common.py`** — `WORKER_ID`, `log`, `now`, shared by the worker
