@@ -12,7 +12,7 @@ words, from that debrief only (prompts/appraisal_prompt.py PERSPECTIVE_SYSTEM_PR
 import json
 
 from connectors import llm_client
-from engine import interviewer
+from engine import interviewer, pe_check
 from engine import interviewer_state as ist
 from prompts.appraisal_prompt import PERSPECTIVE_SYSTEM_PROMPT
 
@@ -94,9 +94,57 @@ def _state(rec: dict) -> ist.InterviewerState:
     return ist.InterviewerState(state=dict(rec["state"]), emotions=dict(rec["emotions"]))
 
 
-def export(session_id: str) -> dict:
-    """Writes logs/<session_id>/debrief.json and returns it."""
-    debrief = build_debrief(interviewer.read_trace(session_id))
+def internal_at(records: list, order, cfg: dict = None) -> dict:
+    """[DESIGN] What the interviewer felt over one Main question (its first answer and every
+    probe): the emotions that rose from before the question to its last answer, most first, and
+    the face emotion the C2 mapping gives for that change. {} when the trace has no such turn."""
+    cfg = cfg or ist.load_config()
+    records = [r for r in records if "state" in r]
+    idx = [i for i, r in enumerate(records) if str(r["turn"]).split(".")[0] == str(order)]
+    if not idx:
+        return {}
+    before = records[idx[0] - 1]["emotions"] if idx[0] > 0 else cfg["initial_emotions"]
+    after = records[idx[-1]]["emotions"]
+    prev = ist.InterviewerState(state={}, emotions=dict(before))
+    now = ist.InterviewerState(state={}, emotions=dict(after))
+    rises = {e: after[e] - before[e] for e in ist.EMOTIONS}
+    return {"emotion": ist.face_emotion(prev, now, cfg),
+            "rose": [e for e in sorted(rises, key=lambda e: -rises[e]) if rises[e] > 1e-6]}
+
+
+def compare_moments(moments: list, turns: list, records: list, cfg: dict = None,
+                    grade=pe_check.grade_pe_answer) -> dict:
+    """EMAD 6 (2026-11-20): each moment the participant described in the reflection, graded
+    against the face emotion (already in the moment) AND against the internal log's emotion for
+    that question. Researcher-only, after the session. A second LLM grading only when the two
+    emotions differ."""
+    target = {t.get("order"): t.get("target_emotion", "") for t in turns}
+    out = []
+    for m in moments:
+        order = m.get("turn_order")
+        internal = internal_at(records, order, cfg) if order is not None else {}
+        face, named = target.get(order, ""), m.get("emotion_named", "")
+        row = {"turn_order": order, "emotion_named": named, "face_emotion": face,
+               "face_result": m.get("emotion_result", ""), "internal_emotion": internal.get("emotion", ""),
+               "internal_rose": internal.get("rose", []), "internal_result": "",
+               "agree": bool(internal) and internal["emotion"] == face}
+        if internal and named:
+            row["internal_result"] = row["face_result"] if row["agree"] else grade(internal["emotion"], named)["result"]
+        out.append(row)
+    summary = {"moments": len(out),
+               "correct_vs_face": sum(r["face_result"] == "Correct" for r in out),
+               "correct_vs_internal": sum(r["internal_result"] == "Correct" for r in out),
+               "face_and_internal_agree": sum(r["agree"] for r in out)}
+    return {"moments": out, "summary": summary}
+
+
+def export(session_id: str, moments: list = None, turns: list = None) -> dict:
+    """Writes logs/<session_id>/debrief.json and returns it. With the reflection's moments (and
+    the session's turns), it also holds pe_vs_internal (EMAD 6)."""
+    records = interviewer.read_trace(session_id)
+    debrief = build_debrief(records)
+    if moments and debrief.get("turns"):
+        debrief["pe_vs_internal"] = compare_moments(moments, turns or [], records)
     path = interviewer.trace_path(session_id).parent / "debrief.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(debrief, ensure_ascii=False, indent=2), encoding="utf-8")
