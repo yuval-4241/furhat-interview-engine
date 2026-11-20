@@ -54,6 +54,12 @@ def react(emotion: str, intensity: int, text: str = None, language: str = None, 
     return _post("/react", payload, timeout=config.REACT_TIMEOUT_SECONDS)
 
 
+def stop() -> dict:
+    """Stop the robot at once: speech, listening and the rest of the line (the researcher
+    skipped the turn, 2026-11-19). Never raises."""
+    return _post("/stop", {})
+
+
 def prepare(texts: list, language: str = None, gender: str = None, listener_gender: str = None) -> dict:
     """Ask the skill to synthesize these lines now, without saying them, so they start at once
     later (2026-11-19: a Gemini voice takes ~5 s a line). Returns immediately; never raises."""

@@ -230,6 +230,7 @@ ENGINE_VERSION = "0.1-mvp"
 WORKER_POLL_ACTIVE = 6.0       # seconds between polls while a Session is Running
 WORKER_POLL_IDLE = 20.0        # seconds between polls otherwise
 WORKER_HEARTBEAT_EVERY = 20.0  # app shows "Engine unavailable" after 60s without one
+WORKER_STOP_POLL = 1.0        # seconds: how fast a Skip reaches the robot (stop watcher thread)
 WORKER_BACKOFF_START = 15.0    # first wait after a Base44 429, doubled each time in a row
 WORKER_BACKOFF_MAX = 120.0
 ROBOT_WAIT_SECONDS = 60.0      # how long a pending RobotCommand waits for the robot before error

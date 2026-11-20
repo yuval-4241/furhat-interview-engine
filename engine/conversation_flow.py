@@ -49,6 +49,26 @@ class RobotDown(Exception):
     """The bridge stopped answering in the middle of a step."""
 
 
+class Stopped(Exception):
+    """The researcher skipped this turn mid-way (2026-11-19): the website already marked it
+    skipped and the robot was told to stop; the flow drops the turn without writing to it."""
+
+
+_stopped = set()      # turn ids the researcher skipped mid-way (set by engine_worker's stop watcher)
+_current = {"id": None}  # the turn advance() is running now
+
+
+def request_stop(turn_id) -> None:
+    """Called from the stop-watcher thread when the website sends a stop for a turn."""
+    if turn_id:
+        _stopped.add(turn_id)
+
+
+def _check_stopped() -> None:
+    if _current["id"] in _stopped:
+        raise Stopped()
+
+
 def _order(turn: dict) -> float:
     return turn.get("order") or 0
 
@@ -63,12 +83,15 @@ def current_turn(turns: list):
 
 def advance(turn: dict, session: dict, turns: list, robot_connected: bool, propose) -> bool:
     """Run one Live turn as far as it goes without the researcher. True if it finished."""
+    if turn.get("status") in FINISHED:
+        _stopped.discard(turn["id"])  # a stop that arrived after the turn ended
     if turn.get("engine_error") or turn.get("status") in WAITING_FOR_RESEARCHER:
         return False
     if not robot_connected:
         _wait_for_robot(turn)
         return False
     _robot_wait_started.pop(turn["id"], None)
+    _current["id"] = turn["id"]
     try:
         while turn and not turn.get("engine_error") and turn.get("status") not in FINISHED + WAITING_FOR_RESEARCHER:
             handler = _HANDLERS.get(turn.get("status"))
@@ -82,6 +105,13 @@ def advance(turn: dict, session: dict, turns: list, robot_connected: bool, propo
         _update(turn, engine_error="robot disconnected")
         log(f"Turn {turn.get('order')}: robot stopped answering")
         return False
+    except Stopped:
+        log(f"Turn {turn.get('order')}: skipped by the researcher mid-turn")
+        _stopped.discard(turn["id"])
+        _heard.pop((turn["id"], "answer"), None)
+        return True  # the website already marked it skipped: the next turn starts
+    finally:
+        _current["id"] = None
     return bool(turn) and turn.get("status") in FINISHED
 
 
@@ -94,6 +124,8 @@ def _wait_for_robot(turn: dict) -> None:
 
 
 def _update(turn: dict, **fields) -> dict:
+    if turn["id"] in _stopped:  # never overwrite the website's skip
+        raise Stopped()
     b44.update_record("Turn", turn["id"], fields)
     return {**turn, **fields}
 
@@ -102,7 +134,9 @@ def _say(text: str, session: dict, gestures: bool = True) -> None:
     if not furhat_client.say(text, language=session.get("language"), gestures=gestures,
                              gender=session.get("robot_gender"),
                              listener_gender=session.get("participant_gender"))["sent"]:
+        _check_stopped()
         raise RobotDown()
+    _check_stopped()
 
 
 def _skip(turn: dict, reason: str) -> dict:
@@ -166,6 +200,9 @@ def _listen_for(repeat_line: str, session: dict, backchannel: bool = True) -> tu
     repeated = asked_again = False
     while True:
         heard = furhat_client.listen(backchannel=backchannel)
+        if heard.get("status") == "stopped":
+            raise Stopped()
+        _check_stopped()
         text = (heard.get("text") or "").strip()
         if heard.get("status") == "ok" and text:
             return text, None

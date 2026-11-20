@@ -193,12 +193,42 @@ def react_turn(turn: dict, session: dict) -> None:
                                            "robot_line": turn.get("final_reply") or turn.get("proposed_reply", "")})
 
 
+def stop_now(cmd: dict) -> None:
+    """A stop from the website (Skip / end / emergency): the robot stops speaking and listening at
+    once, and the flow drops that turn without writing to it (2026-11-19)."""
+    conversation_flow.request_stop(cmd.get("turn"))
+    result = furhat_client.stop()
+    b44.update_record("RobotCommand", cmd["id"], {"status": "done" if result["sent"] else "error",
+                                                  "completed_at": _now(),
+                                                  "error_message": "" if result["sent"] else result["reason"]})
+    _log(f"Stop for turn {cmd.get('turn')}: {'sent' if result['sent'] else result['reason']}")
+
+
+def handle_stops_once() -> None:
+    for cmd in b44.list_records("RobotCommand", {"type": "stop", "status": "pending"}, limit=20):
+        stop_now(cmd)
+
+
+def start_stop_thread() -> threading.Thread:
+    """Stops on their own thread: the main loop is blocked while the robot speaks or listens,
+    so a Skip must reach the robot from here, within ~1 s."""
+    def run():
+        while True:
+            try:
+                handle_stops_once()
+            except Exception as e:  # must never die silently
+                _log(f"Stop watcher: {type(e).__name__}: {e}")
+            time.sleep(config.WORKER_STOP_POLL)
+
+    thread = threading.Thread(target=run, name="stops", daemon=True)
+    thread.start()
+    return thread
+
+
 def execute_command(cmd: dict, robot_connected: bool) -> None:
     """Send one pending RobotCommand — the Engine's own or one the website created (e.g. reading a question)."""
     if cmd.get("type") == "stop":
-        # The Kotlin bridge has no /stop endpoint yet — fail loudly instead of pretending
-        b44.update_record("RobotCommand", cmd["id"], {
-            "status": "error", "error_message": "stop not supported by the robot bridge yet"})
+        stop_now(cmd)
         return
     if not robot_connected:
         started = _robot_wait_started.setdefault(cmd["id"], time.monotonic())
@@ -417,6 +447,7 @@ def main() -> None:
     else:
         _log(f"Website backend: {config.LAB_BACKEND} (it manages the model list)")
     start_heartbeat_thread()
+    start_stop_thread()
     backoff = 0.0
     while True:
         active = False

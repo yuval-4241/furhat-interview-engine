@@ -548,3 +548,19 @@ def test_applying_the_persona_prepares_the_fixed_lines(fake, monkeypatch):
     assert prepared["texts"] == ["נעים מאוד, ספרי על עצמך.", "ספרי על הצלחה.",
                                  engine_worker.conversation_flow.NOT_HEARD_LINE]
     assert prepared["gender"] == "male" and prepared["listener_gender"] == "female"
+
+
+def test_a_stop_command_stops_the_robot_and_the_turn_at_once(fake, monkeypatch):
+    """2026-11-19: Skip works mid-turn -- the stop watcher tells the robot to stop right away."""
+    session = fake.add("Session", status="Running", mode="Live")
+    turn = fake.add("Turn", session=session["id"], order=1, status="listening")
+    cmd = fake.add("RobotCommand", session=session["id"], turn=turn["id"], type="stop", status="pending")
+    stops = []
+    monkeypatch.setattr(engine_worker.furhat_client, "stop", lambda: stops.append(1) or {"sent": True, "reason": None})
+    monkeypatch.setattr(engine_worker.conversation_flow, "_stopped", set())
+
+    engine_worker.handle_stops_once()
+
+    assert stops == [1]
+    assert fake.get("RobotCommand", cmd["id"])["status"] == "done"
+    assert turn["id"] in engine_worker.conversation_flow._stopped

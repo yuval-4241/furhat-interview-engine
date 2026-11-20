@@ -292,3 +292,10 @@ def test_prepare_sends_the_lines_to_synthesize_ahead(monkeypatch):
     assert result["sent"] and seen["url"].endswith("/prepare")
     assert seen["body"] == {"texts": ["שאלה א.", "שאלה ב?"], "language": "he", "gender": "female",
                             "listener_gender": "male"}
+
+
+def test_stop_posts_to_the_stop_endpoint(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(furhat_client.requests, "post",
+                        lambda url, data=None, headers=None, timeout=None: seen.update(url=url) or _FakeResponse(200))
+    assert furhat_client.stop()["sent"] and seen["url"].endswith("/stop")

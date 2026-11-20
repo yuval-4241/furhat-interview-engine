@@ -945,3 +945,38 @@ def test_silence_after_a_probe_moves_on_with_what_was_said(fake, monkeypatch):
     saved = fake.get("Turn", t["id"])
     assert saved["status"] == "done" and saved["participant_answer"] == "הייתה השבתה"
     assert robot.said()[-1] == ACK["line"]
+
+
+# ── Skipping a turn mid-way (researcher, 2026-11-19) ─────────────────────────
+class StoppedListen(FakeRobot):
+    """The robot was stopped by the researcher while listening."""
+    def listen(self, backchannel=True):
+        self.calls.append(("listen",))
+        return {"status": "stopped", "text": ""}
+
+
+def test_a_turn_stopped_while_listening_is_left_as_the_website_skipped_it(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=3, phase="Main", status="listening", question_text="שאלה")
+    fake.update_record("Turn", t["id"], {"status": "skipped", "skip_reason": "researcher"})  # the website's Skip
+    flow.request_stop(t["id"])
+    robot = use_robot(monkeypatch, StoppedListen())
+    turns = fake.list_records("Turn", {"session": s["id"]})
+    # the flow was already listening when the website skipped the turn
+    assert flow.advance({**t, "status": "listening"}, s, turns, True, no_proposal) is True  # moves on
+    saved = fake.get("Turn", t["id"])
+    assert saved["status"] == "skipped" and saved["skip_reason"] == "researcher"  # not overwritten
+    assert ("say", flow.NOT_HEARD_LINE) not in robot.calls  # no "didn't hear, please repeat"
+    assert t["id"] not in flow._stopped
+
+
+def test_a_stop_during_processing_never_overwrites_the_skip(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=3, phase="Main", status="engine_processing",
+                 question_text="שאלה", participant_answer="תשובה")
+    fake.update_record("Turn", t["id"], {"status": "skipped", "skip_reason": "researcher"})
+    flow.request_stop(t["id"])
+    use_robot(monkeypatch, FakeRobot())
+    turns = fake.list_records("Turn", {"session": s["id"]})
+    flow.advance({**t, "status": "engine_processing"}, s, turns, True, no_proposal)
+    assert fake.get("Turn", t["id"])["status"] == "skipped"
