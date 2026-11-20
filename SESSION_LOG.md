@@ -571,3 +571,76 @@ with reason grade, debrief with the friend).
   is still `furhat-insight-lab`). Code didn't reference any of the moved
   folders.
 
+
+## 2026-11-19 — Reflection phase, interviewer emotion layer, Gemini voice, mid-turn skip
+
+All on branch `session-2026-11-19` in the three repos (not merged, not pushed):
+Engine `6607e86`, `a457223`, `ba48ca2`; skill `2b77d33`, `b93c57f`;
+website `628d2e3`, `d0f1b71`. Engine 438 passed / 5 skipped; skill 17; website
+lint + 11 tests + build.
+
+**Fixes**
+- `/say` now waits for the speech to end (the next `/listen` cut lines after
+  the first sentence and the robot heard itself); two Engines running at once
+  (operational); listen silence 3 s → 5 s; the website check command in
+  CLAUDE.md (`from connectors import lab_db`).
+
+**Voice and speech**
+- Gemini 3.8 Flash TTS voices (`gemini-Kore`, `gemini-Charon`), 24 → 16 kHz;
+  speaker/listener gender in the style instruction (שלומך/שלך/שמחה read right —
+  checked by ear); fixed lines synthesized ahead (`/prepare`); `.pho` lip sync
+  built from loudness; lines said one utterance per sentence (the lips followed
+  only the first audio of an utterance). Sentence model GPT-OSS 20B → Gemini 3.8
+  Flash. The friend keeps the interviewer's face and voice (researcher).
+
+**What the robot says (researcher decisions)**
+- Small talk like a real interview, never a therapist; at most 2 compliments
+  per interview (`engine/compliments.py`); emotions = an interviewer's appraisal
+  of content (`prompts/interviewer_appraisal_prompt.py`, refined by the
+  researcher); reaction sentence 2 short and restrained; CALM removed; emotion
+  word lists extended (זלזול, מדאיג, חשש, מפתיע).
+
+**Perspective-taking → reflection phase**
+(`docs/superpowers/specs/2026-11-19-move-pe-to-end-design.md`)
+- No per-turn PE question in any mode. The friend debrief goes through every
+  reacted moment by content, gives an MI summary, grades the moments, and the
+  reveal waits for the researcher's approval. Website: reflection divider,
+  banner, `RevealStage`; PE stages removed. Measurement change documented as
+  deliberate (Q1).
+
+**Interviewer emotion layer** (`docs/emotion_layer_plan.md`, `config/emotion.yaml`)
+- Per-answer content appraisal (Gemini, ~2.5 s) → inspectable rules over a
+  hidden state (9 vars) + 12 internal emotions, each change ±0.15 max with its
+  trigger and [LIT]/[DESIGN] tag → follow-up probes for missing content (≤3,
+  none if not needed) → trace `logs/<session>/emotion_trace.jsonl`.
+  Researcher decisions C1–C7: content only, never delivery; face stays the
+  classifier's (mapping to all 10 face emotions logged only); Examiner for all;
+  similarity bias off; Perspective Conversation researcher-only
+  (`python -m scripts.perspective <session_id>`); 5 company values.
+
+**Website**
+- Skip at any stage of a Live turn; a stop-watcher thread sends `/stop` and the
+  robot stops within ~1 s, mid-sentence or mid-listen. The opening script has
+  no minimum (Full: all active lines, Short: up to 3).
+
+**Literature** (all recorded with their use): `docs/literature/`
+`reflective_listening_mi.md` (7 papers), `interviewer_judgment.md` (10),
+`interviewer_emotion_layer.md` (the spec's 19 + 7 for the company values).
+`[VERIFY]`: Bangerter 2023 volume/pages; Brosy probing listed 2019, not 2020;
+Brosy thesis not found.
+
+**Test scripts:** `docs/test_scripts/2026-11-19-edge-case-scripts.md` (33
+edge cases to read to the robot).
+
+**Not done / needs the researcher**
+- No live run yet of: the reflection phase, probes, `/prepare`, per-sentence
+  lip sync, mid-turn skip.
+- Merge the branches into `main`; push.
+- The EMAD note (`תואר שני/תזה/כיוונים עתידיים/ארכיטקטורת-EMAD-מבפנים-החוצה.md`)
+  not yet read into the plan.
+- Option offered, not done: run the evaluator and the classifier in parallel
+  (~5 s on reaction questions). `engine/pe_feedback.py` is unused.
+
+**RESUME FROM HERE:** load the rebuilt skill, restart the Engine, and run the
+test scripts (start with #33 lips, #24 skip while speaking, #2 probes) on a
+Short session with Noa; then `python -m scripts.perspective <session_id>`.
