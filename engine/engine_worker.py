@@ -78,7 +78,7 @@ def heartbeat_once() -> None:
 
 def start_heartbeat_thread() -> threading.Thread:
     """Heartbeat on its own thread (plan decision P8): a /listen in the main loop blocks
-    for up to ~2.5 min, and the website shows "Engine unavailable" after 60 s without one."""
+    for up to ~3.5 min, and the website shows "Engine unavailable" after 60 s without one."""
     def run():
         while True:
             heartbeat_once()

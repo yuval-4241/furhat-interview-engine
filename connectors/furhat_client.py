@@ -79,7 +79,7 @@ def play_gesture(gesture: dict) -> dict:
 
 
 def listen(backchannel: bool = True) -> dict:
-    """Blocks until the robot finishes listening (up to ~2.5 min). Never raises.
+    """Blocks until the robot finishes listening (up to ~3.5 min). Never raises.
     backchannel: the robot nods/raises its brows now and then while listening;
     off for the PE answer, where a nod could read as "correct"."""
     payload = {

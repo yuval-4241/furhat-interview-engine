@@ -186,8 +186,8 @@ ROBOT_BRIDGE_BASE_URL = "http://localhost:8765"
 ROBOT_REACT_WAIT_SECONDS = 60  # the bridge's own wait (sent to the skill)
 REACT_TIMEOUT_SECONDS = 70     # the HTTP wait, a little longer than the bridge's
 LISTEN_TIMEOUT_MS = 10000
-LISTEN_END_SIL_MS = 5000  # researcher decision 2026-11-19: 3 s cut answers mid-thought
-LISTEN_MAX_SPEECH_MS = 120000
+LISTEN_END_SIL_MS = 8000  # researcher decisions: 3 s cut answers mid-thought (2026-11-19 -> 5 s); 8 s (2026-11-25)
+LISTEN_MAX_SPEECH_MS = 180000  # 3 min, the longest answer (researcher decision 2026-11-25; was 2 min)
 
 # The listening gestures the researcher approved (listening_gestures.py review);
 # bundled into the skill as a resource, so a rebuild picks them up.

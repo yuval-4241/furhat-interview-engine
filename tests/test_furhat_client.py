@@ -157,7 +157,7 @@ def test_listen_returns_bridge_result(monkeypatch):
 
     assert furhat_client.listen() == {"status": "ok", "text": "שלום"}
     assert seen["url"].endswith("/listen")
-    assert seen["body"] == {"timeout": 10000, "endSil": 5000, "maxSpeech": 120000, "backchannel": True}
+    assert seen["body"] == {"timeout": 10000, "endSil": 8000, "maxSpeech": 180000, "backchannel": True}
     assert seen["timeout"] > (10000 + 120000) / 1000  # HTTP wait covers the whole listen window
 
 

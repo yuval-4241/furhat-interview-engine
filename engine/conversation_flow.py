@@ -6,7 +6,7 @@ be tested with a fake website and a fake robot.
 engine_worker calls advance() for the session's current turn (the first
 one by order that isn't done/skipped). advance() runs that turn as far as
 it can go without the researcher: it speaks, listens (blocking, up to
-~2.5 min), processes, and stops at awaiting_approval / awaiting_feedback,
+~3.5 min), processes, and stops at awaiting_approval / awaiting_feedback,
 at done / skipped, or when it sets engine_error.
 
 The website's Retry button only clears engine_error (plan decision P5); the
