@@ -165,6 +165,13 @@ TECHNICAL_LOG_PATH = os.path.join(DATA_DIR, "technical_log.jsonl")
 # on their own.
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 
+# ── Evaluator in sessions ───────────────────────────────────────────────────
+# Researcher decision 2026-11-25: off. In a session the evaluator (GOOD/NEUTRAL/
+# BAD) changed nothing the robot does, and cost ~5 s (GPT-5) while the
+# candidate waited. True turns it back on (Live and Simulation). The offline
+# research pipeline (evaluation/graph.py, ab_test.py, bias_check.py) always uses it.
+EVALUATOR_IN_SESSION = False
+
 # ── Robot reaction bridge (furhat-emotion-study, opt-in) ───────────────────
 # Off by default — most runs (pytest, run_demo.py, ab_test.py) never attempt
 # this call. Only set ROBOT_REACTION_ENABLED=true when the Furhat skill is

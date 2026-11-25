@@ -30,7 +30,7 @@ from engine import llm_line
 from connectors import model_registry
 from engine import reaction_line
 from evaluation.question_bank import QuestionBank
-from engine.worker_common import WORKER_ID, log as _log, now as _now
+from engine.worker_common import WORKER_ID, log as _log, now as _now, timed
 
 _question_bank = QuestionBank()
 
@@ -117,30 +117,37 @@ def ensure_turns(session: dict) -> None:
 # ── awaiting_engine -> awaiting_approval ────────────────────────────────────
 
 def build_proposal(question: str, answer: str, mode: str, used_emotions=(), language: str = "he",
-                   participant_gender=None, robot_gender=None) -> dict:
+                   participant_gender=None, robot_gender=None, reaction=None) -> dict:
+    """reaction: the emotion classifier's result when it already ran (Live: alongside the appraisal)."""
     if mode == "Mock":
         emotion, intensity, trigger = "HAPPINESS", 2, ""
         ev_fields = {"evaluation_category": "NEUTRAL", "evaluator_confidence": 1.0,
                      "engine_rationale": "Mock mode — no LLM call."}
         flag, reason = False, ""
     else:
-        ev = evaluator.evaluate(question, answer)
-        gr = guardrail.check_rationale(ev.rationale)
-        reaction = emotion_classifier.classify_emotion(question, answer, used_emotions)
+        ev_fields, flag, reason = {}, False, ""
+        if config.EVALUATOR_IN_SESSION:  # off since 2026-11-25 (researcher decision)
+            with timed("evaluator"):
+                ev = evaluator.evaluate(question, answer)
+            gr = guardrail.check_rationale(ev.rationale)
+            ev_fields = {"evaluation_category": ev.category, "evaluator_confidence": ev.confidence,
+                         "engine_rationale": ev.rationale}
+            flag = not gr.passed
+            reason = f"style-bias language in rationale: {gr.matched_patterns}" if flag else ""
+        if reaction is None:
+            with timed("emotion classifier"):
+                reaction = emotion_classifier.classify_emotion(question, answer, used_emotions)
         emotion, intensity = reaction["emotion"], reaction["intensity"]
         trigger = reaction.get("trigger", "")
-        ev_fields = {"evaluation_category": ev.category, "evaluator_confidence": ev.confidence,
-                     "engine_rationale": ev.rationale}
-        flag = not gr.passed
-        reason = f"style-bias language in rationale: {gr.matched_patterns}" if flag else ""
 
     valence = emotion_classifier.derive_valence(emotion)
     arousal = emotion_classifier.derive_arousal(intensity)
     if mode == "Mock":
         reply = reaction_line.FALLBACK_LINES[llm_line.language_or_default(language)][emotion]
     else:  # the spoken reply comes from the same classified emotion as the face
-        reply = reaction_line.generate(emotion, intensity, question, answer, language,
-                                       participant_gender, robot_gender)
+        with timed("reaction line"):
+            reply = reaction_line.generate(emotion, intensity, question, answer, language,
+                                           participant_gender, robot_gender)
     return {
         **ev_fields,
         "target_emotion": emotion,
@@ -153,7 +160,7 @@ def build_proposal(question: str, answer: str, mode: str, used_emotions=(), lang
         "guardrail_reason": reason,
         # answer key for the PE step — shown to the researcher only after the participant answers
         "pe_answer_feeling": emotion,
-        "pe_answer_why": ev_fields["engine_rationale"],
+        "pe_answer_why": ev_fields.get("engine_rationale", trigger),
     }
 
 

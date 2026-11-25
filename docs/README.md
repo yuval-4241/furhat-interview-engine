@@ -18,6 +18,7 @@ document is for.
 |---|---|
 | `superpowers/specs/` | **Design documents** — what is built and why, with the researcher's decisions. Named `YYYY-MM-DD-<topic>-design.md` |
 | `superpowers/plans/` | **Implementation plans** — the step-by-step plan that built each design |
+| `project_map.html` | **Visual map of how the Engine works** — threads, one answer step by step, choosing the emotion, the reflection phase, file ↔ prompt table (open in a browser) |
 | `unified_architecture.md` | Gap analysis against the broader academic pipeline |
 | `website-prompts/` | Prompts given to the website builder (Base44 era) |
 

@@ -16,6 +16,8 @@ def fake(monkeypatch):
     monkeypatch.setattr(engine_worker, "_speech_context", {})
     monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
     monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "check_reply", lambda *a, **k: True)
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
+                        lambda *a, **k: {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
     # no real /prepare request to a robot from tests (a test that checks it patches it again)
     monkeypatch.setattr(engine_worker.furhat_client, "prepare", lambda *a, **k: {"sent": False, "reason": "test"})
     monkeypatch.setattr(engine_worker.reaction_line, "generate",
@@ -54,6 +56,56 @@ def test_build_proposal_includes_emotion_trigger(monkeypatch):
     monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "באמת?")
     assert engine_worker.build_proposal("Q", "A", "Live")["emotion_trigger"] == "Led a project alone."
     assert engine_worker.build_proposal("Q", "A", "Mock")["emotion_trigger"] == ""
+
+
+def test_build_proposal_skips_the_evaluator_when_off(monkeypatch):
+    """Researcher decision 2026-11-25: the evaluator is off in sessions (it changed nothing the robot does)."""
+    monkeypatch.setattr(engine_worker.config, "EVALUATOR_IN_SESSION", False)
+    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: pytest.fail("evaluator must not run"))
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
+                        lambda q, a, used=(): {"emotion": "FEAR", "intensity": 2, "trigger": "Ignored the safety rule."})
+    monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "רגע, באמת?")
+
+    proposal = engine_worker.build_proposal("Q", "A", "Live")
+
+    assert "evaluation_category" not in proposal and "engine_rationale" not in proposal
+    assert proposal["guardrail_flag"] is False
+    assert proposal["pe_answer_why"] == "Ignored the safety rule."  # the answer key's "why" = the trigger
+    assert proposal["target_emotion"] == "FEAR"
+
+
+def test_build_proposal_runs_the_evaluator_when_on(monkeypatch):
+    class Ev:
+        category, confidence, rationale = "BAD", 0.8, "No example given."
+
+    monkeypatch.setattr(engine_worker.config, "EVALUATOR_IN_SESSION", True)
+    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
+                        lambda q, a, used=(): {"emotion": "BORED", "intensity": 2})
+    monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "הבנתי.")
+
+    proposal = engine_worker.build_proposal("Q", "A", "Live")
+
+    assert proposal["evaluation_category"] == "BAD"
+    assert proposal["pe_answer_why"] == "No example given."
+
+
+def test_build_proposal_uses_an_early_reaction_without_classifying_again(monkeypatch):
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
+                        lambda *a: pytest.fail("the emotion was already classified"))
+    monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "רגע...")
+    proposal = engine_worker.build_proposal("Q", "A", "Live",
+                                            reaction={"emotion": "FEAR", "intensity": 3, "trigger": "No safety check."})
+    assert proposal["target_emotion"] == "FEAR" and proposal["emotion_trigger"] == "No safety check."
+
+
+def test_timed_logs_the_step_and_its_seconds(monkeypatch):
+    from engine import worker_common
+    lines = []
+    monkeypatch.setattr(worker_common, "log", lines.append)
+    with worker_common.timed("Turn 3: classifier"):
+        pass
+    assert len(lines) == 1 and lines[0].startswith("⏱ Turn 3: classifier: ") and lines[0].endswith("s")
 
 
 def test_question_set_for_training_and_default():
@@ -109,7 +161,6 @@ def test_process_turn_writes_proposal_and_moves_to_approval(fake, monkeypatch):
     assert saved["status"] == "awaiting_approval"
     assert saved["target_emotion"] == "HAPPINESS"
     assert saved["valence"] == "High" and saved["arousal"] == "High"
-    assert saved["evaluation_category"] == "GOOD"
     assert saved["proposed_reply"]
     assert saved["guardrail_flag"] is False
     assert saved["engine_model"] == engine_worker.llm_client.current_model()
@@ -131,10 +182,10 @@ def test_process_turn_failure_sets_engine_error_and_stays_processing(fake, monke
     turn = fake.add("Turn", session=session["id"], order=1, status="awaiting_engine",
                     question_text="Q", participant_answer="A")
 
-    def boom(q, a):
+    def boom(q, a, used=()):
         raise TimeoutError("LLM down")
 
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", boom)
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion", boom)
 
     engine_worker.process_turn(turn, session)
 

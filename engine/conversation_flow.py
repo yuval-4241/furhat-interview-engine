@@ -17,10 +17,13 @@ See docs/superpowers/specs/2026-11-04-autonomous-robot-conversation-design.md
 ("Turn flow", "Error handling").
 """
 
+import contextvars
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from engine import acknowledgement
 from engine import debrief
+from engine import emotion_classifier
 from connectors.lab_db import client as b44
 import config
 from connectors import furhat_client
@@ -28,7 +31,7 @@ from engine import hebrew_gender
 from engine import interviewer
 from connectors import llm_client
 from engine import small_talk
-from engine.worker_common import WORKER_ID, log, now
+from engine.worker_common import WORKER_ID, log, now, timed
 
 PBDI_CATEGORY = "Behavioral (PBDI)"
 # The per-turn PE question was asked after each reaction until 2026-11-19, when
@@ -126,7 +129,11 @@ def _wait_for_robot(turn: dict) -> None:
 def _update(turn: dict, **fields) -> dict:
     if turn["id"] in _stopped:  # never overwrite the website's skip
         raise Stopped()
+    start = time.perf_counter()
     b44.update_record("Turn", turn["id"], fields)
+    took = time.perf_counter() - start
+    if took > 1.0:  # a website write is normally ~0.5 s
+        log(f"⏱ Turn {turn.get('order')}: slow website write: {took:.1f}s")
     return {**turn, **fields}
 
 
@@ -459,49 +466,87 @@ def _fail(turn: dict, error: Exception) -> dict:
 
 
 def _process(turn, session, turns, propose):
+    """engine_processing, timed: everything between the answer and the next line or the proposal."""
+    with timed(f"Turn {turn.get('order')}: engine thinking (total)"):
+        return _process_steps(turn, session, turns, propose)
+
+
+def _process_steps(turn, session, turns, propose):
     """engine_processing: after a debrief or small-talk answer (the next line is the reply);
     after a Main answer (PBDI proposal for approval, or a content-only acknowledgement)."""
     if turn.get("phase") == "Debrief":
         return _debrief_reply(turn, session, turns)
     if turn.get("generated_by_engine") or _is_scripted_opening(turn):
         return _small_talk_reply(turn, session, turns)
+    early = None
     if turn.get("phase") == "Main":
-        turn, asks = _interviewer_layer(turn, session)
+        convo = _main_convo(turn, session)
+        if turn.get("category") == PBDI_CATEGORY:  # the classifier runs while the appraisal does
+            early = _classify_early(turn, _joined_answer(convo), _emotions_shown(turns, turn))
+        turn, asks = _interviewer_layer(turn, session, convo)
         if asks:
-            return turn  # the follow-up probe is said next
+            return turn  # the follow-up probe is said next; the early pick is dropped
     if turn.get("category") == PBDI_CATEGORY:
-        return _propose(turn, session, propose, _emotions_shown(turns, turn))
-    ack = acknowledgement.acknowledge(turn.get("question_text", ""), turn["participant_answer"],
-                                      session.get("language", "he"), session.get("participant_gender"),
-                                      session.get("robot_gender"))
+        return _propose(turn, session, propose, _emotions_shown(turns, turn), early)
+    with timed(f"Turn {turn.get('order')}: acknowledgement"):
+        ack = acknowledgement.acknowledge(turn.get("question_text", ""), turn["participant_answer"],
+                                          session.get("language", "he"), session.get("participant_gender"),
+                                          session.get("robot_gender"))
     _tone_check(session, turn, ack["line"])
     return _update(turn, robot_line=ack["line"], guardrail_flag=ack["guardrail_flag"],
                    guardrail_reason=ack["guardrail_reason"], engine_model=llm_client.current_model("lines"),
                    status="robot_speaking")
 
 
-def _interviewer_layer(turn, session):
-    """Main answers go through the interviewer emotion layer (docs/emotion_layer_plan.md): its
-    state and private note are logged; for missing CONTENT it asks a follow-up probe (at most
-    3 per question, decision C3). Returns (turn, True) when a probe is to be said next, else
-    (turn with the full answer -- every part joined, False). The layer never stops the interview."""
+# Two threads: the emotion classifier of a PBDI answer runs here while the appraisal runs on the
+# main thread (researcher decision 2026-11-25: ~3 s less silence, same emotion picks).
+_classifier_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="classifier")
+
+
+def _classify_early(turn, answer: str, shown: list):
+    """Start the emotion classifier now and return its Future. copy_context: the thread keeps the
+    session's model choice (llm_client.model_override is a context variable)."""
+    question, label = turn.get("question_text", ""), f"Turn {turn.get('order')}: emotion classifier (alongside appraisal)"
+
+    def classify():
+        with timed(label):
+            return emotion_classifier.classify_emotion(question, answer, shown)
+
+    return _classifier_pool.submit(contextvars.copy_context().run, classify)
+
+
+def _main_convo(turn, session) -> list:
+    """A Main question's exchange so far (question, answers, probes), the newest answer last."""
     convo = _small_talk_log(turn) if turn.get("small_talk_log") else \
         [{"speaker": "robot", "text": _question_to_say(turn, session)}]
     if convo[-1]["speaker"] == "robot":
         convo = convo + [{"speaker": "participant", "text": turn.get("participant_answer", "")}]
+    return convo
+
+
+def _joined_answer(convo: list) -> str:
+    """Every part of the candidate's answer (before and after probes), joined."""
+    return " ".join(line["text"] for line in convo if line["speaker"] == "participant" and line.get("text"))
+
+
+def _interviewer_layer(turn, session, convo):
+    """Main answers go through the interviewer emotion layer (docs/emotion_layer_plan.md): its
+    state and private note are logged; for missing CONTENT it asks a follow-up probe (at most
+    3 per question, decision C3). Returns (turn, True) when a probe is to be said next, else
+    (turn with the full answer -- every part joined, False). The layer never stops the interview."""
     new_answer = convo[-1]["speaker"] == "participant" and convo[-1].get("text") and not convo[-1].get("silent")
     if new_answer:
         asked = [line["probe"] for line in convo if line.get("probe")]
         try:
-            record = interviewer.process_answer(session, turn, turn.get("question_text", ""), convo, asked)
+            with timed(f"Turn {turn.get('order')}: appraisal + rules"):
+                record = interviewer.process_answer(session, turn, turn.get("question_text", ""), convo, asked)
         except Exception as e:
             log(f"Turn {turn.get('order')}: interviewer layer skipped: {type(e).__name__}: {e}")
             record = {}
         if record.get("probe_text"):
             probe = {"speaker": "robot", "text": record["probe_text"], "probe": record["probe"]}
             return _update(turn, small_talk_log=convo + [probe], status="robot_speaking"), True
-    full = " ".join(line["text"] for line in convo if line["speaker"] == "participant" and line.get("text"))
-    fields = {"participant_answer": full}
+    fields = {"participant_answer": _joined_answer(convo)}
     if len(convo) > 2:
         fields["small_talk_log"] = convo
     return _update(turn, **fields), False
@@ -543,14 +588,21 @@ def _small_talk_reply(turn, session, turns):
     return _update(turn, small_talk_log=convo, status="done", done_at=now())
 
 
-def _propose(turn, session, propose, used_emotions):
-    """PBDI: evaluator + emotion + reply, then wait for the researcher's Approve."""
+def _propose(turn, session, propose, used_emotions, early=None):
+    """PBDI: emotion + reply, then wait for the researcher's Approve. early: the classifier's
+    Future started alongside the appraisal; if it failed, the proposal classifies again."""
+    extra = {}
+    if early is not None:
+        try:
+            extra["reaction"] = early.result()
+        except Exception as e:
+            log(f"Turn {turn.get('order')}: early emotion pick failed, classifying again: {type(e).__name__}: {e}")
     try:
         proposal = _with_one_retry(
             lambda: propose(turn.get("question_text", ""), turn["participant_answer"], session.get("mode"),
                             used_emotions=used_emotions, language=session.get("language", "he"),
                             participant_gender=session.get("participant_gender"),
-                            robot_gender=session.get("robot_gender")))
+                            robot_gender=session.get("robot_gender"), **extra))
     except Exception as e:  # after one retry: engine_error, and the researcher's Retry re-runs this step
         return _fail(turn, e)
     log(f"Turn {turn.get('order')}: proposed {proposal.get('target_emotion')} ({proposal.get('intensity')})")
@@ -572,9 +624,10 @@ def _react(turn, session, turns, propose):
         "intensity": turn.get("intensity"), "language": session.get("language", "he"),
         "status": "sent", "sent_at": now(),
     })
-    result = furhat_client.react(turn["target_emotion"], int(turn["intensity"]), text=text,
-                                 language=session.get("language"), gender=session.get("robot_gender"),
-                                 listener_gender=session.get("participant_gender"))
+    with timed(f"Turn {turn.get('order')}: robot reaction (face + speech)"):
+        result = furhat_client.react(turn["target_emotion"], int(turn["intensity"]), text=text,
+                                     language=session.get("language"), gender=session.get("robot_gender"),
+                                     listener_gender=session.get("participant_gender"))
     if not result["sent"]:
         b44.update_record("RobotCommand", cmd["id"], {"status": "error", "error_message": result["reason"]})
         raise RobotDown()

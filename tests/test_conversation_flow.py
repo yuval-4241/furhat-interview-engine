@@ -22,6 +22,8 @@ def fake(monkeypatch):
     # the interviewer emotion layer: no LLM, no probe, no trace file (its own tests cover it)
     monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
     monkeypatch.setattr(flow.interviewer, "check_reply", lambda *a, **k: True)
+    monkeypatch.setattr(flow.emotion_classifier, "classify_emotion",
+                        lambda *a, **k: {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
     return store
 
 
@@ -397,6 +399,60 @@ def test_pbdi_passes_the_last_two_emotions_shown(fake, monkeypatch):
 
     assert seen["used"] == ["CALM", "FEAR"]
     assert seen["language"] == "he" and "robot_gender" in seen  # the reply is written in the robot's gender
+
+
+def test_pbdi_classifier_runs_at_the_same_time_as_the_appraisal(fake, monkeypatch):
+    """Researcher decision 2026-11-25: the emotion classifier starts together with the appraisal."""
+    import threading
+    s = live_session(fake)
+    t = pbdi_turn(fake, s, status="engine_processing", participant_answer="תשובה")
+    use_robot(monkeypatch, FakeRobot())
+    classifier_started = threading.Event()
+    seen = {}
+
+    def classify(q, a, shown):
+        classifier_started.set()
+        return {"emotion": "SURPRISE", "intensity": 3, "trigger": "x"}
+
+    def appraise(*a, **k):  # waits for the classifier: only possible if both run at once
+        seen["overlapped"] = classifier_started.wait(timeout=2)
+        return {"probe_text": ""}
+
+    monkeypatch.setattr(flow.emotion_classifier, "classify_emotion", classify)
+    monkeypatch.setattr(flow.interviewer, "process_answer", appraise)
+
+    run(fake, s, t, propose=lambda q, a, mode, **k: seen.update(k) or dict(PROPOSAL))
+
+    assert seen["overlapped"] is True
+    assert seen["reaction"] == {"emotion": "SURPRISE", "intensity": 3, "trigger": "x"}  # handed to the proposal
+
+
+def test_pbdi_probe_drops_the_early_pick_and_classifies_the_joined_answer(fake, monkeypatch):
+    s = live_session(fake)
+    t = pbdi_turn(fake, s, status="engine_processing", participant_answer="היה ויכוח")
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("חילקתי את העבודה")]))
+    classified, proposed = [], []
+    monkeypatch.setattr(flow.emotion_classifier, "classify_emotion",
+                        lambda q, a, shown: classified.append(a) or {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
+    probes = [{"probe_text": "ומה עשית?", "probe": "action"}, {"probe_text": ""}]
+    monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: probes.pop(0))
+
+    run(fake, s, t, propose=lambda q, a, mode, **k: proposed.append(a) or dict(PROPOSAL))
+
+    assert robot.said() == ["ומה עשית?"]
+    assert classified == ["היה ויכוח", "היה ויכוח חילקתי את העבודה"]  # the first pick was not used
+    assert proposed == ["היה ויכוח חילקתי את העבודה"]
+
+
+def test_non_pbdi_answer_never_starts_the_classifier(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=1, phase="Main", category="Motivation",
+                 question_text="למה אצלנו?", status="engine_processing", participant_answer="כי")
+    use_robot(monkeypatch, FakeRobot())
+    monkeypatch.setattr(flow.emotion_classifier, "classify_emotion",
+                        lambda *a: pytest.fail("no classifier on a non-PBDI answer"))
+    run(fake, s, t)
+    assert fake.get("Turn", t["id"])["robot_line"] == ACK["line"]
 
 
 def test_pbdi_llm_failure_retries_once_then_engine_error(fake, monkeypatch):

@@ -2,6 +2,8 @@
 timestamps in the website's format, and log lines."""
 
 import socket
+import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 import config
@@ -15,3 +17,13 @@ def now() -> str:
 
 def log(msg: str) -> None:
     print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+@contextmanager
+def timed(label: str):
+    """Logs how long the block took: "⏱ <label>: 2.9s" (also when it raises)."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        log(f"⏱ {label}: {time.perf_counter() - start:.1f}s")

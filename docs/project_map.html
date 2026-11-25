@@ -1,0 +1,623 @@
+<title>Conversation Engine Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column. Diagrams are boxes + arrows; timelines are numbered because order matters. */
+:root {
+  --bg: #f5f7f8; --panel: #ffffff; --fg: #16232b; --muted: #5b6b74; --line: #d5dde1;
+  --accent: #0f7c86; --accent-soft: #dff1f2;
+  --site: #6a4fb3; --site-soft: #ece7f8;
+  --robot: #b4561c; --robot-soft: #f8e9df;
+  --llm: #2f6b3a; --llm-soft: #e3f1e5;
+  --human: #9a7a10; --human-soft: #f6efd4;
+  --grey-soft: #eceff1; --warn: #a3302a;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f171b; --panel: #172228; --fg: #e3eaed; --muted: #93a4ac; --line: #2a3a42;
+  --accent: #4cc3cc; --accent-soft: #143338; --site: #ab95ec; --site-soft: #2a2340;
+  --robot: #ef9a62; --robot-soft: #3a2619; --llm: #7cc88a; --llm-soft: #1b3120;
+  --human: #e0c25a; --human-soft: #352e14; --grey-soft: #222e34; --warn: #f08a83; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f171b; --panel: #172228; --fg: #e3eaed; --muted: #93a4ac; --line: #2a3a42;
+  --accent: #4cc3cc; --accent-soft: #143338; --site: #ab95ec; --site-soft: #2a2340;
+  --robot: #ef9a62; --robot-soft: #3a2619; --llm: #7cc88a; --llm-soft: #1b3120;
+  --human: #e0c25a; --human-soft: #352e14; --grey-soft: #222e34; --warn: #f08a83; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1020px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; }
+h1 { font-size: 2.1rem; letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; max-width: 70ch; }
+.lead { color: var(--muted); font-size: 1.05rem; }
+section { display: grid; gap: 16px; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+code { font-family: var(--f-mono); font-size: 0.82em; }
+.note { color: var(--muted); font-size: 0.9rem; }
+.key { border-left: 3px solid var(--accent); padding: 8px 14px; background: var(--panel); border-radius: 0 8px 8px 0; max-width: 80ch; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 2px solid; }
+.dot.e { background: var(--accent-soft); border-color: var(--accent); }
+.dot.s { background: var(--site-soft); border-color: var(--site); }
+.dot.r { background: var(--robot-soft); border-color: var(--robot); }
+.dot.l { background: var(--llm-soft); border-color: var(--llm); }
+.dot.h { background: var(--human-soft); border-color: var(--human); }
+
+/* badges */
+.b { display: inline-block; font-family: var(--f-mono); font-size: 0.68rem; padding: 1px 7px; border-radius: 99px; border: 1px solid; white-space: nowrap; line-height: 1.6; }
+.b.llm { color: var(--llm); border-color: var(--llm); background: var(--llm-soft); }
+.b.rule { color: var(--accent); border-color: var(--accent); }
+.b.wait { color: var(--human); border-color: var(--human); background: var(--human-soft); }
+.b.block { color: var(--robot); border-color: var(--robot); background: var(--robot-soft); }
+.b.log { color: var(--muted); border-color: var(--muted); }
+.b.live { color: var(--warn); border-color: var(--warn); }
+.b.lock { color: var(--robot); border-color: var(--robot); }
+
+/* boxes */
+.box { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; display: grid; gap: 4px; align-content: start; }
+.box b { font-family: var(--f-display); font-size: 0.98rem; }
+.box small { color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+.file { font-family: var(--f-mono); font-size: 0.74rem; color: var(--accent); word-break: break-word; }
+.box.e { border-color: var(--accent); background: var(--accent-soft); }
+.box.s { border-color: var(--site); background: var(--site-soft); }
+.box.r { border-color: var(--robot); background: var(--robot-soft); }
+.box.l { border-color: var(--llm); background: var(--llm-soft); }
+.box.h { border-color: var(--human); background: var(--human-soft); }
+.box.g { border-style: dashed; background: var(--grey-soft); }
+.box.hero { border-width: 3px; }
+
+/* big picture */
+.big { display: grid; grid-template-columns: 1fr auto 1.3fr auto 1fr; gap: 10px; align-items: center; }
+.stack { display: grid; gap: 10px; }
+.arrow { font-family: var(--f-mono); color: var(--muted); text-align: center; font-size: 0.72rem; line-height: 1.3; }
+.arrow .glyph { font-size: 1.4rem; color: var(--fg); display: block; }
+
+/* threads (swimlanes) */
+.lanes { display: grid; gap: 8px; }
+.lane { display: grid; grid-template-columns: 190px 1fr; gap: 12px; align-items: stretch; }
+.lane-name { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; align-content: center; }
+.lane-name b { font-family: var(--f-display); font-size: 0.92rem; }
+.lane-name small { color: var(--muted); font-size: 0.78rem; }
+.lane-track { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--grey-soft); border-radius: 10px; padding: 8px; min-width: 0; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; font-size: 0.82rem; }
+.chip.e { border-color: var(--accent); }
+.chip.r { border-color: var(--robot); }
+.chip.s { border-color: var(--site); }
+.sep { color: var(--muted); font-size: 0.9rem; }
+
+/* timeline */
+.timeline { display: grid; gap: 0; counter-reset: step; }
+.step { display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
+.step .rail { display: grid; justify-items: center; grid-template-rows: auto 1fr; }
+.step .num { width: 30px; height: 30px; border-radius: 50%; background: var(--fg); color: var(--bg); font-family: var(--f-mono); font-size: 0.8rem; display: grid; place-items: center; }
+.step .num.llm { background: var(--llm); }
+.step .num.h { background: var(--human); }
+.step .num.r { background: var(--robot); }
+.step .stem { width: 2px; background: var(--line); margin-top: 4px; }
+.step:last-child .stem { display: none; }
+.step .body { padding-bottom: 18px; display: grid; gap: 6px; min-width: 0; }
+.step .head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.step .head b { font-family: var(--f-display); font-size: 1rem; }
+.io { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 0.85rem; }
+.io dt { color: var(--muted); font-family: var(--f-mono); font-size: 0.74rem; padding-top: 2px; }
+.io dd { margin: 0; min-width: 0; }
+.loop { border: 1px dashed var(--robot); border-radius: 8px; padding: 6px 10px; font-size: 0.84rem; color: var(--muted); }
+.group { border: 2px solid var(--llm); border-radius: 12px; padding: 12px 12px 0; margin: 0 0 18px 56px; display: grid; gap: 0; }
+.group-label { font-family: var(--f-mono); font-size: 0.72rem; color: var(--llm); margin-bottom: 10px; }
+
+/* emotion section */
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.feed { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+.etable { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 14px; font-size: 0.84rem; }
+.etable div { display: grid; grid-template-columns: 96px 1fr; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.etable span:first-child { font-family: var(--f-mono); font-size: 0.74rem; color: var(--accent); padding-top: 2px; }
+
+/* call tree */
+.tree { font-family: var(--f-mono); font-size: 0.8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-x: auto; line-height: 1.75; white-space: pre; }
+.tree .c { color: var(--muted); }
+.tree .l { color: var(--llm); }
+.tree .r { color: var(--robot); }
+.tree .s { color: var(--site); }
+.tree .e { color: var(--accent); }
+
+/* tables */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 0.86rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-display); font-weight: 600; font-size: 0.8rem; color: var(--muted); background: var(--grey-soft); }
+tr:last-child td { border-bottom: 0; }
+td.f { font-family: var(--f-mono); font-size: 0.76rem; color: var(--accent); white-space: nowrap; }
+.yes { color: var(--llm); font-weight: 600; }
+.no { color: var(--muted); }
+
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.flow > .box { flex: 1 1 140px; }
+.flow > .to { align-self: center; color: var(--muted); font-size: 1.2rem; }
+
+@media (max-width: 800px) {
+  .big, .three, .feed { grid-template-columns: 1fr; }
+  .big .arrow .glyph, .feed .arrow .glyph { transform: rotate(90deg); }
+  .lane { grid-template-columns: 1fr; }
+  .etable { grid-template-columns: 1fr; }
+  .group { margin-left: 0; }
+}
+@media (max-width: 460px) {
+  .flow > .to { transform: rotate(90deg); width: 100%; text-align: center; }
+  .io { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+
+<header style="display:grid;gap:10px">
+  <div class="eyebrow">conversation_engine · how it works</div>
+  <h1>Conversation Engine Map</h1>
+  <p class="lead">The Furhat robot interviews a candidate and shows an emotion about the content of some answers. At the end, a "friend" asks the candidate what they think the interviewer felt.</p>
+  <div class="legend">
+    <span><i class="dot e"></i>Engine code (this repo)</span>
+    <span><i class="dot s"></i>Website + database</span>
+    <span><i class="dot l"></i>LLM call</span>
+    <span><i class="dot r"></i>Furhat robot</span>
+    <span><i class="dot h"></i>Researcher</span>
+  </div>
+  <div class="legend">
+    <span><i class="b llm">LLM</i> one call to a model</span>
+    <span><i class="b rule">no LLM</i> plain Python rules</span>
+    <span><i class="b block">blocks</i> the Engine waits for the robot</span>
+    <span><i class="b wait">waits</i> for the researcher</span>
+    <span><i class="b log">log only</i> saved, does not change what the robot does</span>
+  </div>
+</header>
+
+<!-- 1 -->
+<section>
+  <div class="eyebrow">1 · The parts</div>
+  <h2>Four parts, three separate programs</h2>
+  <p>The Engine is the only part that decides anything. The website only stores data and never calls the Engine. The Engine reads the website every few seconds.</p>
+  <div class="big">
+    <div class="stack">
+      <div class="box h"><b>Researcher</b><small>Starts / pauses / skips. Approves each emotion. Approves the final reveal.</small></div>
+      <div class="box s"><b>Website (Supabase)</b><small>Tables: Session, Turn, RobotCommand, Persona, EngineHeartbeat, LLMModel</small><span class="file">connectors/lab_db.py → supabase_client.py</span></div>
+    </div>
+    <div class="arrow"><span class="glyph">⇄</span>HTTP, Engine asks<br>every 6 s (20 s idle)</div>
+    <div class="box e hero">
+      <b>Engine (Python, this repo)</b>
+      <small>One process with 3 threads (section 2). Runs the session turn by turn.</small>
+      <span class="file">engine/engine_worker.py → engine/conversation_flow.py</span>
+    </div>
+    <div class="arrow"><span class="glyph">⇄</span>HTTP<br>localhost:8765</div>
+    <div class="stack">
+      <div class="box r"><b>Furhat skill (Kotlin, other repo)</b><small>/say /react /listen /stop /persona /prepare /health. Makes the voice (Gemini TTS) and the face.</small><span class="file">connectors/furhat_client.py</span></div>
+      <div class="box l"><b>LLM provider</b><small>Three model roles: <b>judgment</b>, <b>appraisal</b>, <b>lines</b> (set in .env)</small><span class="file">connectors/llm_client.py</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section>
+  <div class="eyebrow">2 · What runs at the same time</div>
+  <h2>Only four things run in parallel</h2>
+  <p>The Engine has 3 threads, plus a fourth on emotion questions (the classifier, since 2026-11-25). Everything else, including every other LLM call, runs <b>one after another</b> on the main thread. While the robot speaks or listens, the main thread is stuck waiting. That is why the heartbeat and the stop button have their own threads.</p>
+  <div class="lanes">
+    <div class="lane">
+      <div class="lane-name"><b>Main thread</b><small>engine_worker.main()</small></div>
+      <div class="lane-track">
+        <span class="chip r">robot health</span><span class="sep">→</span>
+        <span class="chip s">read Running sessions</span><span class="sep">→</span>
+        <span class="chip r">set face + voice (once)</span><span class="sep">→</span>
+        <span class="chip r">send pending robot commands</span><span class="sep">→</span>
+        <span class="chip e">run turns one by one (section 3)</span><span class="sep">→</span>
+        <span class="chip">sleep 6 s</span><span class="sep">↺</span>
+      </div>
+    </div>
+    <div class="lane">
+      <div class="lane-name"><b>Classifier thread</b><small>PBDI answers only</small></div>
+      <div class="lane-track"><span class="chip e">emotion classifier (step 5)</span><span class="sep">∥</span><span class="note" style="font-size:.8rem">runs while the main thread does the appraisal (step 3). Dropped if a probe is asked.</span></div>
+    </div>
+    <div class="lane">
+      <div class="lane-name"><b>Heartbeat thread</b><small>every 20 s</small></div>
+      <div class="lane-track"><span class="chip r">robot health</span><span class="sep">→</span><span class="chip s">write EngineHeartbeat</span><span class="sep">↺</span><span class="note" style="font-size:.8rem">Website shows "Engine unavailable" after 60 s without one</span></div>
+    </div>
+    <div class="lane">
+      <div class="lane-name"><b>Stop-watcher thread</b><small>every 1 s</small></div>
+      <div class="lane-track"><span class="chip s">pending "stop" commands?</span><span class="sep">→</span><span class="chip r">/stop the robot</span><span class="sep">→</span><span class="chip e">mark the turn stopped</span><span class="sep">↺</span><span class="note" style="font-size:.8rem">So Skip works mid-sentence</span></div>
+    </div>
+  </div>
+  <p class="note">Before the first question, <code>/prepare</code> asks the robot to make the voice audio for all fixed lines ahead of time. The robot does this on its own side while the session goes on.</p>
+</section>
+
+<!-- 3 -->
+<section>
+  <div class="eyebrow">3 · Session phases</div>
+  <h2>Opening → Main questions → Closing → Reflection</h2>
+  <p>Each phase is a list of Turns on the website. The Engine runs the first unfinished Turn, then the next, until the session ends or the researcher pauses it.</p>
+  <div class="flow">
+    <div class="box e"><b>Opening</b><small>The website's fixed script, word for word. A short LLM reaction before each line. Up to 3 small-talk follow-ups.</small><span class="file">small_talk.py</span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Main questions</b><small>From the question set. Every answer goes through section 4.</small><span class="file">question_bank.py</span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Closing</b><small>Closing small talk</small><span class="file">small_talk.py</span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Reflection</b><small>Same face and voice, now a friend. Section 6.</small><span class="file">debrief.py</span></div>
+  </div>
+  <p class="note">A Turn moves through statuses: <code>queued → robot_speaking → listening → engine_processing → awaiting_approval → robot_reacting → done</code> (or <code>skipped</code>).</p>
+</section>
+
+<!-- 4 -->
+<section>
+  <div class="eyebrow">4 · One main answer, step by step</div>
+  <h2>Every step waits for the one before it</h2>
+  <p>This is a "Behavioral (PBDI)" question, the kind where the robot shows an emotion. Steps 4 to 6 happen inside <code>engine_worker.build_proposal()</code>. If any of them fails, the group runs once more. Every step prints a timing line in the Engine terminal, like <code>⏱ emotion classifier: 5.2s</code>.</p>
+
+  <div class="timeline">
+    <div class="step"><div class="rail"><span class="num r">1</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Robot asks the question</b><span class="b block">blocks</span></div>
+      <dl class="io"><dt>code</dt><dd><code>conversation_flow._speak</code> → <code>furhat_client.say()</code> → /say. Returns only when the robot finished speaking.</dd></dl>
+    </div></div>
+
+    <div class="step"><div class="rail"><span class="num r">2</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Robot listens</b><span class="b block">blocks, up to ~2.5 min</span></div>
+      <dl class="io"><dt>code</dt><dd><code>_listen_answer</code> → <code>furhat_client.listen()</code></dd>
+      <dt>silence</dt><dd>Repeat the question once. Still silent → skip the turn.</dd>
+      <dt>not heard</dt><dd>"סליחה, לא שמעתי" once. Still unclear → skip.</dd></dl>
+    </div></div>
+
+    <div class="step"><div class="rail"><span class="num llm">3</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Interviewer layer</b><span class="b llm">LLM #1 · appraisal</span><span class="b rule">+ rules</span></div>
+      <dl class="io">
+        <dt>a. LLM</dt><dd><code>appraisal.py</code> pulls facts from the content: story or not, situation / action / result present, concrete example, company values shown or broken… (<code>appraisal_prompt.py</code>). About 2.5 s.</dd>
+        <dt>b. rules</dt><dd><code>interviewer_state.py</code> moves a hidden state (9 numbers, like trust and fit) and 12 inner emotions, max ±0.15 each. Rules and numbers live in <code>config/emotion.yaml</code>.</dd>
+        <dt>c. probe?</dt><dd>Content missing (no action, no result, no example) → ask a follow-up probe. Max 3 per question.</dd>
+        <dt>saved</dt><dd><code>logs/&lt;session&gt;/emotion_trace.jsonl</code> <span class="b log">log only</span>. The inner emotions do <b>not</b> pick the face.</dd>
+      </dl>
+      <div class="loop">If a probe is asked: robot says it → back to step 2. The answers are joined into one before step 4.</div>
+    </div></div>
+  </div>
+
+  <div class="group">
+    <div class="group-label">build_proposal() · runs only for PBDI questions · retried once as a group if it fails</div>
+    <div class="timeline">
+      <div class="step"><div class="rail"><span class="num llm">4</span><span class="stem"></span></div><div class="body">
+        <div class="head"><b>Evaluator</b><span class="b llm">LLM #2 · judgment</span><span class="b live">OFF since 2026-11-25</span></div>
+        <dl class="io">
+          <dt>sees</dt><dd>question + answer</dd>
+          <dt>gives</dt><dd>GOOD / NEUTRAL / BAD, confidence, a reason (<code>evaluator_prompt.py</code> <span class="b lock">locked</span>)</dd>
+          <dt>then</dt><dd><code>guardrail.check_rationale()</code> <span class="b rule">no LLM</span> flags style words in the reason (tone, eye contact…)</dd>
+          <dt>used for</dt><dd>Shown to the researcher and saved. Did not change what the robot does, and cost ~5 s, so it is switched off: <code>config.EVALUATOR_IN_SESSION = False</code>. Set it to True to turn it back on.</dd>
+        </dl>
+      </div></div>
+
+      <div class="step"><div class="rail"><span class="num llm">5</span><span class="stem"></span></div><div class="body">
+        <div class="head"><b>Emotion classifier: picks the face</b><span class="b llm">LLM #3 · judgment</span><span class="b live">drives the robot</span><span class="b rule">runs at the same time as step 3</span></div>
+        <dl class="io">
+          <dt>sees</dt><dd>question + answer + the last 2 emotions already shown. Does not see steps 3 or 4.</dd>
+          <dt>gives</dt><dd>emotion, intensity, trigger (details in section 5)</dd><dt>when</dt><dd>Started on its own thread the moment the answer arrives, together with the appraisal. If the appraisal asks a probe, this pick is dropped and the joined answer is classified again.</dd>
+        </dl>
+      </div></div>
+
+      <div class="step"><div class="rail"><span class="num llm">6</span><span class="stem"></span></div><div class="body">
+        <div class="head"><b>Reaction line</b><span class="b llm">LLM #4 · lines</span></div>
+        <dl class="io">
+          <dt>sees</dt><dd>the emotion + intensity from step 5, the question, the answer, and the emotion's meaning row</dd>
+          <dt>gives</dt><dd>2 short sentences the robot says with the face (<code>reaction_line_prompt.py</code>)</dd>
+          <dt>checks</dt><dd>LLM tried up to 2 times. Then a fixed fallback line if: the guardrail flags it, or it names the emotion (would give away the answer for the reflection).</dd>
+        </dl>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="timeline">
+    <div class="step"><div class="rail"><span class="num h">7</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Researcher approves</b><span class="b wait">waits</span></div>
+      <dl class="io"><dt>status</dt><dd><code>awaiting_approval</code>. The Engine stops this turn here. The researcher sees all of steps 4–6 and can edit the sentence.</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num r">8</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Robot shows the face and says the line</b><span class="b block">blocks</span></div>
+      <dl class="io"><dt>code</dt><dd><code>_react</code> → RobotCommand saved → <code>furhat_client.react()</code> → /react. Turn → <code>done</code>.</dd></dl>
+    </div></div>
+  </div>
+
+  <div class="key"><b>Not a PBDI question?</b> Steps 1–3 are the same. Then, instead of 4–8: <code>acknowledgement.py</code> <span class="b llm">LLM · lines</span> writes 2–3 neutral sentences about the content (no praise, no emotion), a tone check runs <span class="b log">log only</span>, and the robot says it. No researcher approval.</div>
+</section>
+
+<!-- 4b -->
+<section>
+  <div class="eyebrow">4b · Deep dive: hidden state, probe, guardrail</div>
+  <h2>Three ideas inside steps 3 to 6</h2>
+
+  <div class="three">
+    <div class="box e"><b>Hidden state</b><small>The interviewer's private opinion of the candidate, kept as numbers from 0 to 1. The candidate never sees it. It changes a little after every answer and is saved to a log file.</small><span class="file">interviewer_state.py · config/emotion.yaml</span></div>
+    <div class="box r"><b>Probe</b><small>A short follow-up question the robot asks when an answer is missing <b>content</b>. It is a fixed sentence, not written by an LLM. Max 3 per question, each kind once.</small><span class="file">prompts/appraisal_prompt.py → PROBES</span></div>
+    <div class="box h"><b>Guardrail</b><small>A list of about 45 words and phrases about <b>delivery</b> (tone, eye contact, "too blunt"…). Any text from an LLM is checked for them. No LLM: a plain text search.</small><span class="file">evaluation/guardrail.py · config.NO_MASKING_FLAG_PATTERNS</span></div>
+  </div>
+
+  <h3 style="margin-top:8px">Hidden state: what is in it</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Group</th><th>Numbers (start value)</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td>Opinion (9)</td><td class="f">competence_impression 0.5 · pj_fit 0.5 · po_fit 0.5 · trust 0.5 · liking 0.5 · initial_impression 0.5 · initial_weight 0.6 · pp_spark 0.5 · confidence 0.2</td><td>Can they do the job (pj_fit), do they fit the company values (po_fit), do I believe them (trust), how sure am I (confidence)</td></tr>
+        <tr><td>Inner emotions (12)</td><td class="f">interest · warmth · enthusiasm · trust · skepticism · confusion · impatience · irritation · disappointment · disdain · aversion · disengagement</td><td>What the interviewer "feels". Logged, and used to pick probes. Not shown on the face.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="margin-top:8px">How one answer changes it</h3>
+  <div class="flow">
+    <div class="box l"><b>1. LLM reads facts</b><small>appraisal.py returns yes/no facts: story? action? result? concrete example? mistake admitted? which company value shown or broken?</small><span><span class="b llm">LLM · appraisal</span></span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>2. Rules fire</b><small>Each fact triggers a rule with fixed numbers from emotion.yaml. Example: admitted a mistake → trust +0.10.</small><span><span class="b rule">no LLM</span></span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>3. Cap</b><small>Each number moves at most ±0.15 per answer, and stays between 0 and 1.</small><span><span class="b rule">no LLM</span></span></div>
+    <span class="to">→</span>
+    <div class="box g"><b>4. Save</b><small>New state + every change with its reason and paper, plus a private "think-aloud" note, to emotion_trace.jsonl</small><span><span class="b log">log only</span></span></div>
+  </div>
+  <p class="note">Why split it this way: the LLM only finds facts; plain Python rules decide what they mean. So every change can be traced to one rule, one number and one paper.</p>
+
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Fact found in the answer</th><th>Rule changes</th><th>Like the face emotion</th></tr></thead>
+      <tbody>
+        <tr><td>Tells a story</td><td class="f">competence +0.08, interest +0.10</td><td>—</td></tr>
+        <tr><td>Story with no action / no result</td><td class="f">confusion +0.10 / +0.08 → probe</td><td>—</td></tr>
+        <tr><td>Specific details</td><td class="f">trust +0.06</td><td>—</td></tr>
+        <tr><td>Admitted a mistake</td><td class="f">trust +0.10</td><td>—</td></tr>
+        <tr><td>Vague, only success</td><td class="f">skepticism +0.10, trust −0.08</td><td>FEAR</td></tr>
+        <tr><td>Shows a company value</td><td class="f">po_fit +0.08</td><td>—</td></tr>
+        <tr><td>Breaks a company value</td><td class="f">po_fit −0.10, irritation +0.12</td><td>ANGER</td></tr>
+        <tr><td>Breaks honesty</td><td class="f">po_fit −0.10, aversion +0.12</td><td>DISGUST</td></tr>
+        <tr><td>Belittles others</td><td class="f">po_fit −0.08, disdain +0.12</td><td>CONTEMPT</td></tr>
+        <tr><td>Shows a needed skill / lacks one</td><td class="f">pj_fit +0.08 / −0.08, disappointment +0.10</td><td>— / SADNESS</td></tr>
+        <tr><td>Off topic</td><td class="f">interest −0.05, disengagement +0.10</td><td>SLEEPY</td></tr>
+        <tr><td>Still no example after a probe</td><td class="f">impatience +0.08, interest −0.05</td><td>BORED</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Each piece of content evidence also raises <code>confidence</code> by 0.08. When confidence reaches 0.75 the interviewer has "decided": hire if the weighted score is ≥ 0.55. Also log only.</p>
+
+  <h3 style="margin-top:8px">Probe: when the robot asks a follow-up</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>The answer…</th><th>Probe kind</th><th>The robot says</th></tr></thead>
+      <tbody>
+        <tr><td>is a story, but doesn't say what the candidate did</td><td class="f">action</td><td>"ומה את/ה עשית שם, בעצמך?"</td></tr>
+        <tr><td>is a story with an action, but no ending</td><td class="f">result</td><td>"ואיך זה נגמר בסוף?"</td></tr>
+        <tr><td>is not a story and has no concrete example</td><td class="f">example</td><td>"תוכל/י לספר לי על פעם אחת ספציפית שזה קרה?"</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The probe is asked before any penalty. Only if the example is still missing after the probe does the score go down. Silence after a probe → the robot moves on with what it has. The probe is about missing content only, never about how they spoke.</p>
+
+  <h3 style="margin-top:8px">Guardrail: where it checks and what happens</h3>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Text checked</th><th>If a delivery word is found</th></tr></thead>
+      <tbody>
+        <tr><td>Evaluator's reason (step 4)</td><td>Turn gets <code>guardrail_flag</code>; the researcher sees which words matched</td></tr>
+        <tr><td>Classifier's trigger (step 5)</td><td>Trigger is erased (empty)</td></tr>
+        <tr><td>Reaction line (step 6)</td><td>Replaced by the fixed line for that emotion</td></tr>
+        <tr><td>Acknowledgement</td><td>Replaced by a fixed line, and flagged</td></tr>
+        <tr><td>Small talk, friend's lines</td><td>Line dropped or replaced by a fixed line</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">How it matches: lower-case the text, then check if each phrase appears inside it. Examples: "eye contact", "monotone", "too blunt", "not in STAR format", "קשר עין", "טון הדיבור", "נשמעת לחוצה". Whole phrases on purpose, so "היית לחוץ בעבודה" (the candidate's own content) is not flagged. The list is locked: only the researcher changes it.</p>
+
+  <h3 style="margin-top:8px">Worked example</h3>
+  <div class="timeline">
+    <div class="step"><div class="rail"><span class="num r">1</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Candidate: "We had a fight in the team about a deadline. In the end we delivered on time."</b></div>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num llm">2</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Appraisal finds</b><span class="b llm">LLM</span></div>
+      <dl class="io"><dt>facts</dt><dd>story = yes · situation ✓ · action ✗ · result ✓</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num">3</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Rules fire</b><span class="b rule">no LLM</span></div>
+      <dl class="io"><dt>story</dt><dd>competence 0.50 → 0.58 · interest 0.50 → 0.60</dd><dt>no action</dt><dd>confusion 0.10 → 0.20 · probe = "action"</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num r">4</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Robot: "ומה את/ה עשית שם, בעצמך?"</b><span class="b block">back to listening</span></div>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num r">5</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Candidate: "I split the work and took the hardest part myself."</b></div>
+      <dl class="io"><dt>then</dt><dd>Step 3 runs again on the whole exchange. Action ✓ now, no probe. Both answers are joined and go on to steps 4–6.</dd></dl>
+    </div></div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section>
+  <div class="eyebrow">5 · Choosing the emotion</div>
+  <h2>Three "emotion" signals, only one reaches the face</h2>
+  <p>The same answer goes to three parts that do not see each other. Only the emotion classifier controls what the robot shows and says.</p>
+  <div class="three">
+    <div class="box"><b>Interviewer layer (step 3)</b><small>12 inner emotions (interest, skepticism, irritation…). Decides follow-up probes. It also computes a "face emotion", but that is only logged next to the real one until the researcher approves its mapping.</small><span class="file">interviewer.py</span><span><span class="b log">log only</span></span></div>
+    <div class="box g"><b>Evaluator (step 4)</b><small>Category + valence/arousal. For the research data. Off in sessions since 2026-11-25.</small><span class="file">evaluator.py</span><span><span class="b log">off</span></span></div>
+    <div class="box l hero"><b>Emotion classifier (step 5)</b><small>The one emotion the robot shows, and the base for the sentence it says.</small><span class="file">engine/emotion_classifier.py</span><span><span class="b live">drives the robot</span></span></div>
+  </div>
+
+  <h3 style="margin-top:8px">Inside the emotion classifier</h3>
+  <div class="feed">
+    <div class="box">
+      <b>In</b>
+      <small>• Interview question<br>• Full answer (probe answers joined)<br>• Last 2 emotions shown, "prefer a different one"</small>
+    </div>
+    <div class="arrow"><span class="glyph">→</span>1 LLM call<br>temperature 0.8</div>
+    <div class="box">
+      <b>Out (JSON)</b>
+      <small>• <b>cue</b>: the phrase that drives the reaction<br>• <b>emotion</b>: 1 of 10<br>• <b>intensity</b>: 2 or 3 (1 is raised to 2 so the face is visible)<br>• <b>trigger</b>: one sentence on what in the content caused it</small>
+    </div>
+  </div>
+  <dl class="io">
+    <dt>bad JSON</dt><dd>Falls back to SURPRISE, intensity 2.</dd>
+    <dt>trigger</dt><dd>Checked by the guardrail. If it talks about delivery, it is erased.</dd>
+    <dt>valence</dt><dd>Worked out from the emotion with a fixed table; arousal from intensity. <span class="b log">log only</span></dd>
+    <dt>prompt</dt><dd>Written inside <code>emotion_classifier.py</code>, plus the meaning table from <code>prompts/interviewer_appraisal_prompt.py</code>. The same table feeds the reaction line, so face and sentence agree.</dd>
+  </dl>
+
+  <h3 style="margin-top:8px">The 10 emotions and what in the content triggers each</h3>
+  <div class="etable">
+    <div><span>HAPPINESS</span><span>Good fit: relevant skills, matching values</span></div>
+    <div><span>EXCITED</span><span>Beyond expectations: unusual achievement or impact</span></div>
+    <div><span>SURPRISE</span><span>Goes against what the interviewer expected</span></div>
+    <div><span>FEAR</span><span>A risk: won't fit, avoids teamwork, ignores safety</span></div>
+    <div><span>SADNESS</span><span>Loss, hardship, failure, missed chance</span></div>
+    <div><span>ANGER</span><span>Clashes with company values; blaming others</span></div>
+    <div><span>CONTEMPT</span><span>Belittles other people or their work</span></div>
+    <div><span>DISGUST</span><span>Ethical violation: dishonesty, cheating</span></div>
+    <div><span>BORED</span><span>Generic, no concrete example</span></div>
+    <div><span>SLEEPY</span><span>Unrelated to the question or the job</span></div>
+  </div>
+
+  <h3 style="margin-top:8px">Where the chosen emotion goes next</h3>
+  <div class="flow">
+    <div class="box l"><b>Reaction line</b><small>Step 6</small></div>
+    <span class="to">→</span>
+    <div class="box s"><b>Turn on the website</b><small><code>target_emotion</code>, <code>intensity</code>, <code>emotion_trigger</code></small></div>
+    <span class="to">→</span>
+    <div class="box r"><b>Robot face</b><small>Step 8</small></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Reflection</b><small>The answer key: the candidate's guess is graded against emotion + trigger</small></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section>
+  <div class="eyebrow">6 · The reflection phase</div>
+  <h2>The friend asks, grades, then reveals</h2>
+  <p>All in <code>engine/debrief.py</code>, driven by <code>conversation_flow.py</code>. One after another, like section 4. Spoken lines never name a feeling, except the summary and the reveal.</p>
+  <div class="timeline">
+    <div class="step"><div class="rail"><span class="num llm">1</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Opener</b><span class="b llm">LLM · lines</span></div>
+      <dl class="io"><dt>then</dt><dd>"How did it go?" Up to 2 open follow-ups (each one LLM call).</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num llm">2</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>One question per reacted moment</b><span class="b llm">LLM · lines</span></div>
+      <dl class="io"><dt>then</dt><dd>Asks about each answer where the robot showed an emotion, by its content. Up to 1 follow-up each.</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num llm">3</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Summary</b><span class="b llm">LLM · lines</span></div>
+      <dl class="io"><dt>style</dt><dd>Reflective listening (MI): says back what the candidate said.</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num llm">4</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Extract and grade the moments</b><span class="b llm">LLM · judgment</span></div>
+      <dl class="io"><dt>code</dt><dd><code>debrief.extract_moments()</code> finds what the candidate said about each moment, then <code>pe_check.py</code> grades it. Emotion: Correct / Partial / Wrong. Reason vs. trigger: Matches / Partly / No / Missing.</dd>
+      <dt>saved</dt><dd><code>debrief_moments</code> on the Turn</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num llm">5</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Write the reveal</b><span class="b llm">LLM · lines</span><span class="b wait">waits</span></div>
+      <dl class="io"><dt>then</dt><dd>What the interviewer felt at each moment and why. Waits for the researcher's Approve.</dd></dl>
+    </div></div>
+    <div class="step"><div class="rail"><span class="num r">6</span><span class="stem"></span></div><div class="body">
+      <div class="head"><b>Robot says the reveal + goodbye</b><span class="b llm">LLM · lines</span><span class="b block">blocks</span></div>
+    </div></div>
+  </div>
+  <p class="note">After the session, by hand: <code>python -m scripts.perspective &lt;session_id&gt;</code> compares what the candidate said with the interviewer's logged inner state and builds the reflection table (<code>perspective.py</code>, <code>reflection_table.py</code>).</p>
+</section>
+
+<!-- 7 -->
+<section>
+  <div class="eyebrow">7 · Who calls whom</div>
+  <h2>The call tree of a Live session</h2>
+  <div class="tree"><span class="e">engine_worker.py</span>  <span class="c"># main loop + 2 threads</span>
+├─ <span class="s">connectors/lab_db.py → supabase_client.py</span>   <span class="c"># every read/write to the website</span>
+├─ <span class="r">connectors/furhat_client.py</span>                  <span class="c"># say / react / listen / stop / persona / prepare</span>
+├─ connectors/model_registry.py                 <span class="c"># syncs the model list, picks the session's model</span>
+├─ <span class="e">build_proposal()</span>                             <span class="c"># steps 4–6</span>
+│   ├─ evaluation/evaluator.py ─────────── <span class="c">OFF (config.EVALUATOR_IN_SESSION)</span>
+│   ├─ evaluation/guardrail.py                <span class="c"># No-Masking word check (no LLM)</span>
+│   ├─ engine/emotion_classifier.py ────── <span class="l">LLM judgment</span>
+│   └─ engine/reaction_line.py ─ llm_line ─ <span class="l">LLM lines</span>
+└─ <span class="e">conversation_flow.py</span>                         <span class="c"># the turn steps</span>
+    ├─ engine/small_talk.py ─ llm_line ─── <span class="l">LLM lines</span>   (+ compliments.py: max 2 per interview)
+    ├─ engine/interviewer.py                  <span class="c"># step 3</span>
+    │   ├─ engine/appraisal.py ─────────── <span class="l">LLM appraisal</span>
+    │   ├─ engine/interviewer_state.py        <span class="c"># rules, reads config/emotion.yaml</span>
+    │   └─ engine/expression.py               <span class="c"># probe behaviour, private note, tone check</span>
+    ├─ engine/acknowledgement.py ─ llm_line ─ <span class="l">LLM lines</span>
+    ├─ engine/debrief.py ─ llm_line ─────── <span class="l">LLM lines</span>
+    │   └─ engine/pe_check.py ──────────── <span class="l">LLM judgment</span>
+    └─ engine/hebrew_gender.py                <span class="c"># ספר/י → ספר or ספרי</span>
+
+<span class="c">Every LLM call ends in connectors/llm_client.py (the only file that imports openai).</span>
+<span class="c">llm_line.py = ask for one line, retry once, clean it; the caller falls back to a fixed line.</span></div>
+</section>
+
+<!-- 8 -->
+<section>
+  <div class="eyebrow">8 · Session modes</div>
+  <h2>What runs in each mode</h2>
+  <p>The researcher picks the mode on the website. Simulation and Mock have no robot: the answer is typed.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Step</th><th>Live</th><th>Simulation</th><th>Mock</th></tr></thead>
+      <tbody>
+        <tr><td>Robot speaks and listens</td><td class="yes">yes</td><td class="no">no, typed answer</td><td class="no">no, typed answer</td></tr>
+        <tr><td>Small talk, probes, acknowledgement</td><td class="yes">yes</td><td class="no">no</td><td class="no">no</td></tr>
+        <tr><td>Interviewer layer (step 3)</td><td class="yes">yes</td><td class="no">no</td><td class="no">no</td></tr>
+        <tr><td>Classifier + reaction line (5–6)</td><td class="yes">yes</td><td class="yes">yes</td><td class="no">no LLM: always HAPPINESS 2 + fixed line</td></tr>
+        <tr><td>Researcher approval</td><td class="yes">yes</td><td class="yes">yes</td><td class="yes">yes</td></tr>
+        <tr><td>Reflection with the friend</td><td class="yes">yes</td><td class="no">no</td><td class="no">no</td></tr>
+        <tr><td>Code path</td><td class="f">conversation_flow.advance()</td><td class="f">process_turn() / react_turn()</td><td class="f">process_turn() / react_turn()</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 9 -->
+<section>
+  <div class="eyebrow">9 · Code file ↔ prompt file</div>
+  <h2>Every prompt and who uses it</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Job</th><th>Code</th><th>Prompt (prompts/)</th><th>Model role</th><th>Affects the robot?</th></tr></thead>
+      <tbody>
+        <tr><td>Opening / closing small talk</td><td class="f">small_talk.py</td><td class="f">small_talk_prompt.py</td><td><span class="b llm">lines</span></td><td class="yes">says it</td></tr>
+        <tr><td>Read the answer's content</td><td class="f">appraisal.py</td><td class="f">appraisal_prompt.py</td><td><span class="b llm">appraisal</span></td><td>only via probes</td></tr>
+        <tr><td>Grade the answer</td><td class="f">evaluator.py</td><td class="f">evaluator_prompt.py <span class="b lock">locked</span></td><td><span class="b llm">judgment</span></td><td class="no">no · off in sessions, used offline</td></tr>
+        <tr><td>Pick the emotion</td><td class="f">emotion_classifier.py</td><td class="f">inside the .py + interviewer_appraisal_prompt.py</td><td><span class="b llm">judgment</span></td><td class="yes">the face</td></tr>
+        <tr><td>Sentence with the emotion</td><td class="f">reaction_line.py</td><td class="f">reaction_line_prompt.py + interviewer_appraisal_prompt.py</td><td><span class="b llm">lines</span></td><td class="yes">says it</td></tr>
+        <tr><td>Reply to a non-PBDI answer</td><td class="f">acknowledgement.py</td><td class="f">acknowledgement_prompt.py</td><td><span class="b llm">lines</span></td><td class="yes">says it</td></tr>
+        <tr><td>Friend's lines</td><td class="f">debrief.py</td><td class="f">debrief_prompt.py</td><td><span class="b llm">lines</span></td><td class="yes">says it</td></tr>
+        <tr><td>Extract the candidate's guesses</td><td class="f">debrief.py</td><td class="f">debrief_prompt.py</td><td><span class="b llm">judgment</span></td><td class="no">no</td></tr>
+        <tr><td>Grade the guesses</td><td class="f">pe_check.py</td><td class="f">pe_check_prompt.py (+ Hebrew emotion word lists)</td><td><span class="b llm">judgment</span></td><td class="no">no</td></tr>
+        <tr><td>Reflection table words</td><td class="f">reflection_table.py</td><td class="f">reflection_words_prompt.py</td><td><span class="b llm">judgment</span></td><td class="no">no, after the session</td></tr>
+        <tr><td>Fake candidates (testing)</td><td class="f">personas.py</td><td class="f">persona_prompts.py <span class="b lock">locked</span></td><td><span class="b llm">default</span></td><td class="no">no, offline</td></tr>
+        <tr><td>Listening gestures</td><td class="f">scripts/listening_gestures.py</td><td class="f">listening_gestures_prompt.py</td><td><span class="b llm">lines</span></td><td>offline, approved by hand</td></tr>
+        <tr><td>Per-turn feeling reveal</td><td class="f">pe_feedback.py</td><td class="f">pe_feedback_prompt.py</td><td>—</td><td class="no">unused since 2026-11-19</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">The No-Masking word list is <code>config.NO_MASKING_FLAG_PATTERNS</code> <span class="b lock">locked</span>. <code>guardrail.py</code> checks it against the evaluator's reason, the trigger, and every generated line.</p>
+</section>
+
+<!-- 10 -->
+<section>
+  <div class="eyebrow">10 · The research side (offline, no robot)</div>
+  <h2>Testing the evaluator for style bias</h2>
+  <p>Fake candidates give the same content in different styles. If the evaluator scores a style lower, that is bias.</p>
+  <div class="flow">
+    <div class="box l"><b>Fake answer</b><span class="file">personas.py</span></div>
+    <span class="to">→</span>
+    <div class="box l"><b>Evaluator</b><span class="file">evaluator.py</span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Schema check</b><small>Bad JSON → ask once more</small><span class="file">schemas.py</span></div>
+    <span class="to">→</span>
+    <div class="box e"><b>Guardrail</b><span class="file">guardrail.py</span></div>
+    <span class="to">→</span>
+    <div class="box h"><b>Confidence &lt; 0.70 or flagged</b><small>→ human review queue</small><span class="file">review_queue.py</span></div>
+  </div>
+  <p class="note">Wired in <code>evaluation/graph.py</code> (LangGraph). Run by <code>scripts/run_demo.py</code>, <code>scripts/ab_test.py</code> (prompt A vs B, chi-square), <code>scripts/bias_check.py</code>. Output: <code>results/</code> and <code>data/run_log.jsonl</code>. Not used in a Live session.</p>
+</section>
+
+</div>
