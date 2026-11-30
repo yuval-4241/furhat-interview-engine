@@ -60,8 +60,6 @@ def build_debrief(records: list, cfg: dict = None) -> dict:
     trust = claims(("C.",))
     fit = {"pj_fit": last["state"]["pj_fit"], "po_fit": last["state"]["po_fit"],
            "pj_evidence": claims(("D.capability",)), "po_evidence": claims(("D.value", "D.interest"))}
-    if cfg.get("similarity_bias"):  # [LIT: rivera2012]
-        fit["airport_test"] = "yes" if last["state"]["pp_spark"] > 0.6 and last["state"]["liking"] > 0.6 else "no"
 
     # 6. Decision timing [LIT: frieder2016]
     decided = next((r for r in records if r.get("decided_at") is not None), None)
@@ -75,8 +73,6 @@ def build_debrief(records: list, cfg: dict = None) -> dict:
         biases.append({"bias": "early decision / confirmation", "evidence": f"decided at turn {decided['decided_at']}"})
     if first_impression["weight_at_end"] > 0.3:
         biases.append({"bias": "first impression", "evidence": f"its weight was still {first_impression['weight_at_end']}"})
-    if cfg.get("similarity_bias") and claims(("D.shared_interest",)):
-        biases.append({"bias": "similarity", "evidence": "shared interests raised warmth"})
 
     # 8. Counterfactual: the negative evidence that weighed most [DESIGN]
     negatives = sorted((c for r in records for c in [_claim(r, d) for d in r["deltas"]]

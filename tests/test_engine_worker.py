@@ -1,14 +1,14 @@
 import pytest
 
 from engine import engine_worker
-from tests.fakes import FakeBase44, FakeRobot, heard
+from tests.fakes import FakeLabDB, FakeRobot, heard
 
 
 @pytest.fixture
 def fake(monkeypatch):
-    store = FakeBase44()
-    monkeypatch.setattr(engine_worker, "b44", store)
-    monkeypatch.setattr(engine_worker.conversation_flow, "b44", store)
+    store = FakeLabDB()
+    monkeypatch.setattr(engine_worker, "db", store)
+    monkeypatch.setattr(engine_worker.conversation_flow, "db", store)
     monkeypatch.setattr(engine_worker, "_robot_wait_started", {})
     monkeypatch.setattr(engine_worker.conversation_flow, "_robot_wait_started", {})
     monkeypatch.setattr(engine_worker.conversation_flow, "_heard", {})
@@ -26,11 +26,8 @@ def fake(monkeypatch):
 
 
 def test_build_proposal_reply_comes_from_the_emotion_and_genders(monkeypatch):
-    class Ev:
-        category, confidence, rationale = "GOOD", 0.9, "Mentions the cancelled trip."
 
     seen = {}
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda q, a, used=(): {"emotion": "SADNESS", "intensity": 3})
     monkeypatch.setattr(engine_worker.reaction_line, "generate",
@@ -46,10 +43,7 @@ def test_build_proposal_reply_comes_from_the_emotion_and_genders(monkeypatch):
 
 
 def test_build_proposal_includes_emotion_trigger(monkeypatch):
-    class Ev:
-        category, confidence, rationale = "GOOD", 0.9, "Mentions the project."
 
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda q, a, used=(): {"emotion": "SURPRISE", "intensity": 2,
                                                "trigger": "Led a project alone."})
@@ -58,10 +52,7 @@ def test_build_proposal_includes_emotion_trigger(monkeypatch):
     assert engine_worker.build_proposal("Q", "A", "Mock")["emotion_trigger"] == ""
 
 
-def test_build_proposal_skips_the_evaluator_when_off(monkeypatch):
-    """Researcher decision 2026-11-25: the evaluator is off in sessions (it changed nothing the robot does)."""
-    monkeypatch.setattr(engine_worker.config, "EVALUATOR_IN_SESSION", False)
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: pytest.fail("evaluator must not run"))
+def test_build_proposal_answer_key_why_is_the_trigger(monkeypatch):
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda q, a, used=(): {"emotion": "FEAR", "intensity": 2, "trigger": "Ignored the safety rule."})
     monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "רגע, באמת?")
@@ -69,25 +60,8 @@ def test_build_proposal_skips_the_evaluator_when_off(monkeypatch):
     proposal = engine_worker.build_proposal("Q", "A", "Live")
 
     assert "evaluation_category" not in proposal and "engine_rationale" not in proposal
-    assert proposal["guardrail_flag"] is False
-    assert proposal["pe_answer_why"] == "Ignored the safety rule."  # the answer key's "why" = the trigger
+    assert proposal["pe_answer_why"] == "Ignored the safety rule."
     assert proposal["target_emotion"] == "FEAR"
-
-
-def test_build_proposal_runs_the_evaluator_when_on(monkeypatch):
-    class Ev:
-        category, confidence, rationale = "BAD", 0.8, "No example given."
-
-    monkeypatch.setattr(engine_worker.config, "EVALUATOR_IN_SESSION", True)
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
-    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
-                        lambda q, a, used=(): {"emotion": "BORED", "intensity": 2})
-    monkeypatch.setattr(engine_worker.reaction_line, "generate", lambda *a: "הבנתי.")
-
-    proposal = engine_worker.build_proposal("Q", "A", "Live")
-
-    assert proposal["evaluation_category"] == "BAD"
-    assert proposal["pe_answer_why"] == "No example given."
 
 
 def test_build_proposal_uses_an_early_reaction_without_classifying_again(monkeypatch):
@@ -108,23 +82,6 @@ def test_timed_logs_the_step_and_its_seconds(monkeypatch):
     assert len(lines) == 1 and lines[0].startswith("⏱ Turn 3: classifier: ") and lines[0].endswith("s")
 
 
-def test_question_set_for_training_and_default():
-    assert engine_worker.question_set_for("Training3") == 3
-    assert engine_worker.question_set_for("Baseline") == 1
-    assert engine_worker.question_set_for(None) == 1
-
-
-def test_ensure_turns_creates_six_once(fake):
-    session = fake.add("Session", status="Running", session_type="Training2")
-    engine_worker.ensure_turns(session)
-    engine_worker.ensure_turns(session)
-
-    turns = fake.list_records("Turn", {"session": session["id"]})
-    assert len(turns) == 6
-    assert [t["order"] for t in turns] == [1, 2, 3, 4, 5, 6]
-    assert all(t["status"] == "awaiting_answer" for t in turns)
-
-
 def test_process_turn_passes_emotions_already_shown(fake, monkeypatch):
     session = fake.add("Session", status="Running", mode="Simulation")
     fake.add("Turn", session=session["id"], order=1, status="done", target_emotion="FEAR")
@@ -132,10 +89,7 @@ def test_process_turn_passes_emotions_already_shown(fake, monkeypatch):
                     question_text="Q", participant_answer="A")
     seen = {}
 
-    class Ev:
-        category, confidence, rationale = "GOOD", 0.9, "Mentions concrete project outcomes."
 
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda q, a, used=(): seen.update(used=used) or {"emotion": "CALM", "intensity": 2})
 
@@ -148,10 +102,7 @@ def test_process_turn_writes_proposal_and_moves_to_approval(fake, monkeypatch):
     turn = fake.add("Turn", session=session["id"], order=1, status="awaiting_engine",
                     question_text="Q", participant_answer="A")
 
-    class Ev:
-        category, confidence, rationale = "GOOD", 0.9, "Mentions concrete project outcomes."
 
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate", lambda q, a: Ev)
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda q, a, used=(): {"emotion": "HAPPINESS", "intensity": 3})
 
@@ -162,15 +113,14 @@ def test_process_turn_writes_proposal_and_moves_to_approval(fake, monkeypatch):
     assert saved["target_emotion"] == "HAPPINESS"
     assert saved["valence"] == "High" and saved["arousal"] == "High"
     assert saved["proposed_reply"]
-    assert saved["guardrail_flag"] is False
     assert saved["engine_model"] == engine_worker.llm_client.current_model()
 
 
 def test_process_turn_skips_turn_already_claimed(fake, monkeypatch):
     session = fake.add("Session", status="Running", mode="Live")
     turn = fake.add("Turn", session=session["id"], order=1, status="engine_processing")
-    monkeypatch.setattr(engine_worker.evaluator, "evaluate",
-                        lambda q, a: pytest.fail("must not evaluate a turn it didn't claim"))
+    monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
+                        lambda *a, **k: pytest.fail("must not process a turn it didn't claim"))
 
     engine_worker.process_turn({**turn, "status": "awaiting_engine"}, session)
 
@@ -336,12 +286,12 @@ def test_apply_persona_skips_non_live(fake, monkeypatch):
     engine_worker.apply_persona(session, True)
 
 
-def test_apply_persona_base44_error_is_logged_and_not_retried(fake, monkeypatch):
+def test_apply_persona_website_error_is_logged_and_not_retried(fake, monkeypatch):
     session = fake.add("Session", status="Running", mode="Live", persona="p1")
     monkeypatch.setattr(engine_worker, "_personas_applied", set())
 
     def boom(entity, record_id):
-        raise engine_worker.b44.Base44Error("nope")
+        raise engine_worker.db.LabDBError("nope")
 
     monkeypatch.setattr(fake, "get_record", boom)
     monkeypatch.setattr(engine_worker.furhat_client, "set_persona",
@@ -357,11 +307,11 @@ def test_apply_persona_rate_limit_propagates(fake, monkeypatch):
     monkeypatch.setattr(engine_worker, "_personas_applied", set())
 
     def limited(entity, record_id):
-        raise engine_worker.b44.RateLimited("429")
+        raise engine_worker.db.RateLimited("429")
 
     monkeypatch.setattr(fake, "get_record", limited)
 
-    with pytest.raises(engine_worker.b44.RateLimited):
+    with pytest.raises(engine_worker.db.RateLimited):
         engine_worker.apply_persona(session, True)
     assert session["id"] not in engine_worker._personas_applied
 
@@ -417,12 +367,12 @@ def test_heartbeat_once_reports_robot_status(fake, monkeypatch):
     assert len(beat) == 1 and beat[0]["robot_connected"] is True
 
 
-def test_heartbeat_once_survives_base44_errors(fake, monkeypatch):
+def test_heartbeat_once_survives_website_errors(fake, monkeypatch):
     monkeypatch.setattr(engine_worker, "_heartbeat_id", None)
     monkeypatch.setattr(engine_worker.furhat_client, "health_check", lambda: False)
 
     def limited(*a, **k):
-        raise engine_worker.b44.RateLimited("429")
+        raise engine_worker.db.RateLimited("429")
 
     monkeypatch.setattr(fake, "list_records", limited)
 
@@ -441,17 +391,26 @@ def test_speech_context_reads_participant_and_voice_once(fake, monkeypatch):
     assert engine_worker.speech_context(session)["participant_gender"] == "female"
 
 
+def test_speech_context_prefers_the_guest_name_and_gender_on_the_session(fake):
+    guest = fake.add("Participant", code="GUEST", gender="", first_name="")
+    persona = fake.add("Persona", furhat_voice="AvriNeural")
+    session = fake.add("Session", participant=guest["id"], persona=persona["id"],
+                       participant_name=" דנה ", participant_gender="Female")
+    assert engine_worker.speech_context(session) == {
+        "participant_gender": "female", "robot_gender": "male", "participant_name": "דנה"}
+
+
 def test_speech_context_without_participant_or_persona(fake):
     session = fake.add("Session")
     assert engine_worker.speech_context(session) == {
         "participant_gender": None, "robot_gender": None, "participant_name": None}
 
 
-def test_speech_context_base44_error_is_not_cached(fake, monkeypatch):
+def test_speech_context_website_error_is_not_cached(fake, monkeypatch):
     session = fake.add("Session", participant="p1")
 
     def boom(entity, record_id):
-        raise engine_worker.b44.Base44Error("timeout")
+        raise engine_worker.db.LabDBError("timeout")
 
     monkeypatch.setattr(fake, "get_record", boom)
     assert engine_worker.speech_context(session) == {

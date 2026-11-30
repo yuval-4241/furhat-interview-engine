@@ -58,10 +58,3 @@ def grade_pe_answer(target_emotion: str, pe_answer_text: str, trigger: str = "")
     else:
         graded.update(reason_result="", reason_explanation="")
     return graded
-
-
-def check_pe_answer(ground_truth_emotion: str, pe_answer_text: str) -> dict:
-    """The older match/no-match shape, kept for interaction_app.py."""
-    graded = grade_pe_answer(ground_truth_emotion, pe_answer_text)
-    return {"match": graded["result"] == "Correct", "explanation": graded["explanation"],
-            "result": graded["result"]}

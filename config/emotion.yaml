@@ -2,10 +2,10 @@
 # [DESIGN] defaults (engineering choices, no direct empirical source) unless a
 # line says [LIT: key]. Plan: docs/emotion_layer_plan.md.
 # Researcher decisions 2026-11-19: content only (C1), Examiner for all (C4),
-# similarity_bias off (C6), at most 3 probes per Main question (C3).
+# at most 3 probes per Main question (C3). 2026-11-29: liking, pp_spark, warmth and the
+# similarity rule (similarity_bias, decision C6) removed.
 
 persona: Examiner            # [DESIGN] decision C4; the others are documented below
-similarity_bias: false       # [DESIGN] decision C6 — pp_spark / Airport Test off
 effective_interviewer: true  # [LIT: graves_karren1992] state criteria explicitly, apply them consistently
 
 max_change_per_turn: 0.15    # [DESIGN] cap on any state or emotion change in one turn
@@ -21,8 +21,6 @@ initial_state:
   initial_impression: 0.5
   initial_weight: 0.6
   competence_impression: 0.5
-  liking: 0.5
-  pp_spark: 0.5
   po_fit: 0.5
   pj_fit: 0.5
   trust: 0.5
@@ -30,7 +28,6 @@ initial_state:
 
 initial_emotions:
   interest: 0.5
-  warmth: 0.5
   enthusiasm: 0.5   # = its target at the neutral starting state; 0.3 made every first answer read as EXCITED
   trust: 0.5
   skepticism: 0.2
@@ -43,12 +40,10 @@ initial_emotions:
   disengagement: 0.05   # researcher request 2026-11-19 (-> SLEEPY)
 
 # Rule magnitudes [DESIGN]. Which paper each rule rests on is in
-# engine/interviewer_state.py next to the rule.
+# engine/interviewer_state.py next to the rule. Researcher decision 2026-11-29: the
+# answer type changes no value (story bonus, self-description penalty and the
+# missing action/result confusion removed; the probes stay).
 deltas:
-  story: {competence_impression: 0.08, interest: 0.10}               # A. [LIT: bangerter2014]
-  self_description_after_probe: {competence_impression: -0.05, disappointment: 0.05}  # A. [LIT: bangerter2014], only after a probe [LIT: brosy2020]; disappointment [DESIGN]
-  missing_action: {confusion: 0.10}                                  # A. [LIT: bangerter2023]
-  missing_result: {confusion: 0.08}                                  # A. [LIT: bangerter2023]
   no_example_after_probes: {impatience: 0.08, interest: -0.05, disappointment: 0.05}  # [DESIGN] content-only replacement for rule B (C1)
   specific_details: {trust: 0.06}                                    # C. [LIT: roulin2014]
   admitted_mistake: {trust: 0.10}                                    # C. [LIT: roulin2014]
@@ -61,13 +56,11 @@ deltas:
   capability_shown: {pj_fit: 0.08, competence_impression: 0.05}     # D. [LIT: kristof_brown2000]
   capability_gap: {pj_fit: -0.08, disappointment: 0.10}              # D. [LIT: kristof_brown2000]; disappointment [DESIGN] = appraisal table SADNESS (a missed opportunity)
   interest_in_company: {po_fit: 0.04}                                # D. [LIT: higgins_judge2004]
-  shared_interest: {pp_spark: 0.10, liking: 0.06, warmth: 0.08}      # D. [LIT: rivera2012], only if similarity_bias
 
 # Felt emotions derived from the state each turn [DESIGN]: emotion follows its
 # state variables, moved toward the target by at most max_change_per_turn.
 emotion_targets:
   interest: {competence_impression: 0.5, pj_fit: 0.5}
-  warmth: {liking: 1.0}
   enthusiasm: {po_fit: 0.5, pj_fit: 0.5}
   trust: {trust: 1.0}
 
@@ -86,19 +79,19 @@ company_values:
 # gut_confidence: starting confidence for personas that trust their gut [LIT: highhouse2008].
 personas:
   Examiner:
-    weights: {competence_impression: 0.3, pj_fit: 0.35, po_fit: 0.2, trust: 0.15, liking: 0.0, initial_impression: 0.0}
+    weights: {competence_impression: 0.3, pj_fit: 0.35, po_fit: 0.2, trust: 0.15, initial_impression: 0.0}
     reactivity: {}
     gut_confidence: 0.2
   Charmer:
-    weights: {competence_impression: 0.15, pj_fit: 0.15, po_fit: 0.15, trust: 0.1, liking: 0.3, initial_impression: 0.15}
-    reactivity: {warmth: 1.6}
+    weights: {competence_impression: 0.15, pj_fit: 0.15, po_fit: 0.15, trust: 0.1, initial_impression: 0.15}
+    reactivity: {}
     gut_confidence: 0.5
   Harmonizer:
-    weights: {competence_impression: 0.15, pj_fit: 0.2, po_fit: 0.4, trust: 0.15, liking: 0.1, initial_impression: 0.0}
-    reactivity: {warmth: 1.2}
+    weights: {competence_impression: 0.15, pj_fit: 0.2, po_fit: 0.4, trust: 0.15, initial_impression: 0.0}
+    reactivity: {}
     gut_confidence: 0.2
   Challenger:
-    weights: {competence_impression: 0.35, pj_fit: 0.25, po_fit: 0.1, trust: 0.3, liking: 0.0, initial_impression: 0.0}
+    weights: {competence_impression: 0.35, pj_fit: 0.25, po_fit: 0.1, trust: 0.3, initial_impression: 0.0}
     reactivity: {skepticism: 1.6, confusion: 1.3}
     gut_confidence: 0.5
 hire_threshold: 0.55   # [DESIGN] weighted score at or above which the decision is "hire"
@@ -108,7 +101,6 @@ hire_threshold: 0.55   # [DESIGN] weighted score at or above which the decision 
 # (appraisal table, all 10 emotions); this mapping can't reach 5 of them.
 face_mapping:
   enthusiasm: EXCITED
-  warmth: HAPPINESS
   interest: SURPRISE
   confusion: SURPRISE
   skepticism: FEAR

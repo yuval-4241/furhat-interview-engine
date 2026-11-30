@@ -1,7 +1,7 @@
 import pytest
 
 from engine import conversation_flow as flow
-from tests.fakes import FakeBase44, FakeRobot, heard
+from tests.fakes import FakeLabDB, FakeRobot, heard
 
 Q = "ספר/י על עצמך"
 Q_SAID = "ספר על עצמך"  # Q as spoken: gender unknown renders the masculine slash form
@@ -10,8 +10,8 @@ ACK = {"line": "תודה, אז למדת הנדסה. נמשיך.", "guardrail_fla
 
 @pytest.fixture
 def fake(monkeypatch):
-    store = FakeBase44()
-    monkeypatch.setattr(flow, "b44", store)
+    store = FakeLabDB()
+    monkeypatch.setattr(flow, "db", store)
     monkeypatch.setattr(flow, "_robot_wait_started", {})
     monkeypatch.setattr(flow, "_heard", {})
     monkeypatch.setattr(flow.small_talk, "generate_line",
@@ -24,7 +24,14 @@ def fake(monkeypatch):
     monkeypatch.setattr(flow.interviewer, "check_reply", lambda *a, **k: True)
     monkeypatch.setattr(flow.emotion_classifier, "classify_emotion",
                         lambda *a, **k: {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
+    # the reflection table runs in a background thread with LLM calls: record it instead
+    store.reflection_calls = []
+    monkeypatch.setattr(flow, "_reflection_table", lambda *a: store.reflection_calls.append(a))
+    monkeypatch.setattr(flow.interviewer, "read_trace", lambda session_id: [])
     return store
+
+
+_REAL_REFLECTION_TABLE = flow._reflection_table
 
 
 def use_robot(monkeypatch, robot):
@@ -311,17 +318,17 @@ def test_lost_claim_does_nothing(fake, monkeypatch):
     assert robot.calls == []
 
 
-def test_base44_error_mid_step_propagates(fake, monkeypatch):
+def test_website_error_mid_step_propagates(fake, monkeypatch):
     s = live_session(fake)
     t = fake.add("Turn", session=s["id"], order=1, phase="Main", question_text=Q, status="queued")
     use_robot(monkeypatch, FakeRobot())
 
     def broken(*a):
-        raise fake.Base44Error("unknown status value")
+        raise fake.LabDBError("unknown status value")
 
     monkeypatch.setattr(fake, "update_record", broken)
 
-    with pytest.raises(fake.Base44Error):
+    with pytest.raises(fake.LabDBError):
         run(fake, s, t)
 
 
@@ -563,14 +570,14 @@ def test_done_say_command_does_not_suppress_the_reaction(fake, monkeypatch):
 
 
 def _fail_next_update(monkeypatch, store, field):
-    """update_record raises Base44Error once for a write that sets `field`."""
+    """update_record raises LabDBError once for a write that sets `field`."""
     real = store.update_record
     state = {"failed": False}
 
     def flaky(entity, record_id, fields):
         if field in fields and not state["failed"]:
             state["failed"] = True
-            raise store.Base44Error("boom")
+            raise store.LabDBError("boom")
         return real(entity, record_id, fields)
 
     monkeypatch.setattr(store, "update_record", flaky)
@@ -583,7 +590,7 @@ def test_answer_survives_a_failed_save_and_is_not_asked_again(fake, monkeypatch)
     robot = use_robot(monkeypatch, FakeRobot(heard=[heard("אני דנה")]))
     _fail_next_update(monkeypatch, fake, "participant_answer")
 
-    with pytest.raises(fake.Base44Error):
+    with pytest.raises(fake.LabDBError):
         run(fake, s, t)
     assert run(fake, s, t) is True
 
@@ -672,6 +679,75 @@ def test_scripted_opening_answer_goes_to_small_talk_not_ack(fake, monkeypatch):
     saved = fake.get("Turn", t["id"])
     assert saved["status"] == "done"
     assert saved["small_talk_log"][-1] == {"speaker": "participant", "text": "טוב, תודה"}
+
+
+# ── The interviewer's thoughts on Opening answers (researcher decision 2026-11-29) ──
+def test_a_scripted_opening_answer_gets_the_interviewers_thoughts(fake, monkeypatch):
+    s = live_session(fake)
+    first, second = scripted_openings(fake, s)
+    fake.update_record("Turn", first["id"], {"status": "done", "participant_answer": "טוב"})
+    fake.update_record("Turn", second["id"], {"status": "listening",
+                                              "small_talk_log": [{"speaker": "robot", "text": SCRIPT_2_SAID}]})
+    seen = []
+    monkeypatch.setattr(flow.interviewer, "process_answer",
+                        lambda session, turn, question, convo, asked, **k: seen.append((question, convo[-1]["text"]))
+                        or {"probe_text": ""})
+    monkeypatch.setattr(flow.interviewer, "read_trace", lambda session_id: [{"turn_id": second["id"], "state": {}}])
+    use_robot(monkeypatch, FakeRobot(heard=[heard("אני מהנדסת")]))
+    run(fake, s, second)
+    run(fake, s, second)
+    saved = fake.get("Turn", second["id"])
+    assert seen == [(SCRIPT_2, "אני מהנדסת")]
+    assert saved["status"] == "done"
+    assert saved["emotion_process"] == {"interviewer": [{"state": {}}]}
+    assert saved["small_talk_log"][-1] == {"speaker": "participant", "text": "אני מהנדסת"}
+
+
+@pytest.mark.parametrize("greeting", ["שלום, נעים מאוד. מה שלומך? איך הייתה הדרך לכאן?", "היי, מה קורה?"])
+def test_small_talk_greetings_get_no_thoughts(fake, monkeypatch, greeting):
+    s = live_session(fake)
+    (t,) = scripted_openings(fake, s, texts=(greeting,))
+    monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: pytest.fail("no thoughts on small talk"))
+    use_robot(monkeypatch, FakeRobot(heard=[heard("טוב, תודה")]))
+    run(fake, s, t)
+    run(fake, s, t)
+    assert fake.get("Turn", t["id"])["status"] == "done"
+
+
+def test_an_opening_answer_missing_content_gets_a_probe_then_small_talk(fake, monkeypatch):
+    s = live_session(fake)
+    (t,) = scripted_openings(fake, s, texts=(SCRIPT_2,))
+    probes = iter([{"probe_text": "תוכל לספר לי על פעם אחת ספציפית?", "probe": "example"}, {"probe_text": ""}])
+    asked_seen = []
+    monkeypatch.setattr(flow.interviewer, "process_answer",
+                        lambda session, turn, question, convo, asked, **k: asked_seen.append(list(asked))
+                        or next(probes))
+    follow_ups = []
+    monkeypatch.setattr(flow.small_talk, "follow_up", lambda *a, **k: follow_ups.append(1) or None)
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("אני אחראית"), heard("פעם סיימתי פרויקט לבד")]))
+    for _ in range(6):
+        if fake.get("Turn", t["id"])["status"] == "done":
+            break
+        run(fake, s, t)
+    saved = fake.get("Turn", t["id"])
+    assert robot.said() == [SCRIPT_2_SAID, "תוכל לספר לי על פעם אחת ספציפית?"]
+    assert asked_seen == [[], ["example"]]
+    assert follow_ups == [1]  # back to the opening's small talk after the probe
+    assert saved["status"] == "done"
+    assert [line.get("probe") for line in saved["small_talk_log"]] == [None, None, "example", None]
+
+
+def test_closing_and_generated_opening_answers_get_no_thoughts(fake, monkeypatch):
+    s = live_session(fake)
+    monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: pytest.fail("no thoughts here"))
+    closing = fake.add("Turn", session=s["id"], order=9, phase="Closing", generated_by_engine=True,
+                       status="engine_processing", question_text="יש לך שאלות אליי?", participant_answer="לא")
+    opening = fake.add("Turn", session=s["id"], order=1, phase="Opening", generated_by_engine=True,
+                       status="engine_processing", question_text="את מוכנה להתחיל?", participant_answer="כן")
+    use_robot(monkeypatch, FakeRobot())
+    for t in (closing, opening):
+        run(fake, s, t)
+        assert fake.get("Turn", t["id"])["status"] == "done"
 
 
 def test_unscripted_opening_unchanged(fake, monkeypatch):
@@ -1036,3 +1112,69 @@ def test_a_stop_during_processing_never_overwrites_the_skip(fake, monkeypatch):
     turns = fake.list_records("Turn", {"session": s["id"]})
     flow.advance({**t, "status": "engine_processing"}, s, turns, True, no_proposal)
     assert fake.get("Turn", t["id"])["status"] == "skipped"
+
+
+# ── What the website shows (researcher request 2026-11-25) ─────────────────
+
+def test_pbdi_proposal_saves_how_the_emotion_was_chosen(fake, monkeypatch):
+    s = live_session(fake)
+    fake.add("Turn", session=s["id"], order=1, phase="Main", status="done", target_emotion="CALM")
+    t = fake.add("Turn", session=s["id"], order=2, phase="Main", category=flow.PBDI_CATEGORY,
+                 question_text="שאלה", status="engine_processing", participant_answer="תשובה")
+    trace = [{"turn_id": t["id"], "key": "k", "state": {"trust": 0.5}, "deltas": [{"var": "interest"}], "note": "N"},
+             {"turn_id": "other", "state": {}},
+             {"turn_id": t["id"], "reply": "tone check, no state"}]
+    monkeypatch.setattr(flow.interviewer, "read_trace", lambda session_id: trace)
+    use_robot(monkeypatch, FakeRobot())
+
+    run(fake, s, t, propose=lambda *a, **k: {**PROPOSAL, "emotion_trigger": "סיפר/ה על הצלחה"})
+
+    process = fake.get("Turn", t["id"])["emotion_process"]
+    assert process["interviewer"] == [{"state": {"trust": 0.5}, "deltas": [{"var": "interest"}], "note": "N"}]
+    assert process["classifier"]["emotion"] == PROPOSAL["target_emotion"]
+    assert process["classifier"]["trigger"] == "סיפר/ה על הצלחה"
+    assert process["classifier"]["avoided"] == ["CALM"] and process["classifier"]["model"]
+
+
+def test_non_pbdi_answer_saves_the_interviewer_process(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=1, phase="Main", question_text="שאלה",
+                 status="engine_processing", participant_answer="תשובה")
+    monkeypatch.setattr(flow.interviewer, "read_trace", lambda session_id: [{"turn_id": t["id"], "state": {}}])
+    use_robot(monkeypatch, FakeRobot())
+    run(fake, s, t)
+    assert fake.get("Turn", t["id"])["emotion_process"] == {"interviewer": [{"state": {}}]}
+
+
+def test_debrief_starts_the_reflection_table_after_the_moments(fake, monkeypatch, friend):
+    s = live_session(fake)
+    t = debrief_turn(fake, s)
+    monkeypatch.setattr(flow.debrief, "follow_up", lambda *a, **k: None)
+    use_robot(monkeypatch, FakeRobot(heard=[heard("היה בסדר")]))
+    for _ in range(3):
+        if fake.reflection_calls:
+            break
+        run(fake, s, t)
+    flow._background.submit(lambda: None).result()  # wait for the background thread
+    turn_id, session_id, moments, turns = fake.reflection_calls[0]
+    assert (turn_id, session_id, moments) == (t["id"], s["id"], [{"turn_order": 3}])
+
+
+def test_reflection_table_is_written_to_the_debrief_turn(fake, monkeypatch):
+    s = live_session(fake)
+    t = fake.add("Turn", session=s["id"], order=9, phase="Debrief", status="engine_processing")
+    rt = flow.reflection_table
+    monkeypatch.setattr(rt, "load_lexicon", lambda: {})
+    monkeypatch.setattr(rt, "save_lexicon", lambda lexicon: None)
+    monkeypatch.setattr(rt, "build_rows", lambda moments, turns, records, lexicon: [
+        {"turn": 3, "robot_emotion": "HAPPINESS", "words_point_to": "", "internal_emotion": "trust"}])
+
+    _REAL_REFLECTION_TABLE(t["id"], s["id"], [{"turn_order": 3}], [])
+
+    row = fake.get("Turn", t["id"])["reflection_table"][0]
+    assert row["turn"] == 3 and "HAPPINESS" in row["robot_emotion"] and row["robot_emotion"] != "HAPPINESS"
+
+
+def test_reflection_table_failure_is_only_logged(fake, monkeypatch):
+    monkeypatch.setattr(flow.reflection_table, "load_lexicon", lambda: 1 / 0)
+    _REAL_REFLECTION_TABLE("t1", "s1", [], [])  # must not raise

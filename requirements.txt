@@ -1,9 +1,6 @@
 openai>=1.0
-langgraph
 streamlit
 pandas
-scipy
-pydantic
 pytest
 requests
 pyyaml

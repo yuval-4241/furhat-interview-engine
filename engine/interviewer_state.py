@@ -6,7 +6,9 @@ trigger, its rule and its grounding. Tags: [LIT: key] -> docs/literature/
 interviewer_emotion_layer.md; [DESIGN] -> a tunable default in config/emotion.yaml.
 
 Researcher decisions 2026-11-19: content only (C1: delivery never moves the
-state), Examiner for all (C4), similarity_bias off (C6), at most 3 probes (C3).
+state), Examiner for all (C4), at most 3 probes (C3). 2026-11-29: liking, pp_spark, warmth and
+the similarity rule removed (they never moved with similarity off, C6). 2026-11-29: the answer type itself never
+changes a value (every type treated the same).
 """
 
 import copy
@@ -17,13 +19,13 @@ import yaml
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "emotion.yaml"
 
-STATE_VARS = ("initial_impression", "initial_weight", "competence_impression", "liking", "pp_spark",
-              "po_fit", "pj_fit", "trust", "confidence")
+STATE_VARS = ("initial_impression", "initial_weight", "competence_impression", "po_fit", "pj_fit", "trust",
+              "confidence")
 # [DESIGN] the spec's 7 labels + five more (researcher requests 2026-11-19) so the face mapping
 # can reach all 10 face emotions, each matching a row of prompts/interviewer_appraisal_prompt.py:
 # irritation -> ANGER, disappointment -> SADNESS, disdain -> CONTEMPT, aversion -> DISGUST,
 # disengagement -> SLEEPY.
-EMOTIONS = ("interest", "warmth", "enthusiasm", "trust", "skepticism", "confusion", "impatience",
+EMOTIONS = ("interest", "enthusiasm", "trust", "skepticism", "confusion", "impatience",
             "irritation", "disappointment", "disdain", "aversion", "disengagement")
 # [DESIGN] most specific first: when several negative emotions rise on one answer, the face
 # shows the most specific (an ethical violation over belittling over a general values mismatch...).
@@ -32,10 +34,6 @@ NEGATIVE_EMOTIONS = ("aversion", "disdain", "irritation", "disappointment", "ske
 
 # Which papers ground each rule (the numbers are [DESIGN], in config/emotion.yaml).
 RULE_LIT = {
-    "A.story": ["bangerter2014"],
-    "A.self_description_after_probe": ["bangerter2014", "brosy2020"],
-    "A.sar_missing_action": ["bangerter2023"],
-    "A.sar_missing_result": ["bangerter2023"],
     "A.no_example_after_probes": [],  # [DESIGN] content-only replacement for rule B (decision C1)
     "C.specific_details": ["roulin2014"],
     "C.admitted_mistake": ["roulin2014"],
@@ -48,7 +46,6 @@ RULE_LIT = {
     "D.capability_shown": ["kristof_brown2000"],
     "D.capability_gap": ["kristof_brown2000"],
     "D.interest_in_company": ["higgins_judge2004"],
-    "D.shared_interest": ["rivera2012"],
     "initial_impression": ["barrick2010", "swider2016"],
     "initial_weight_decay": ["swider2016"],
     "confidence": ["frieder2016"],
@@ -56,14 +53,12 @@ RULE_LIT = {
 }
 
 _CONFIG_DELTAS = {  # rule -> the config/emotion.yaml `deltas` entry it uses
-    "A.story": "story", "A.self_description_after_probe": "self_description_after_probe",
-    "A.sar_missing_action": "missing_action", "A.sar_missing_result": "missing_result",
     "A.no_example_after_probes": "no_example_after_probes", "C.specific_details": "specific_details",
     "C.admitted_mistake": "admitted_mistake", "C.vague_all_success": "vague_all_success",
     "D.value_shown": "value_shown", "D.value_violated": "value_violated", "D.ethics_violated": "ethics_violated",
     "D.belittles_others": "belittles_others", "A.off_topic": "off_topic",
     "D.capability_shown": "capability_shown", "D.capability_gap": "capability_gap",
-    "D.interest_in_company": "interest_in_company", "D.shared_interest": "shared_interest",
+    "D.interest_in_company": "interest_in_company",
 }
 
 
@@ -125,21 +120,18 @@ def update(prev: InterviewerState, appraisal: dict, turn_label, probes_asked, cf
     def can_probe(kind):
         return kind not in asked and len(asked) < cfg["max_probes_per_question"]
 
-    # A. Response form and S-A-R -- as CONTENT presence only (decision C1)
+    # A. Missing CONTENT -> a probe (decision C1). Researcher decision 2026-11-29: every answer
+    # type is treated the same -- the type itself changes no value (no story bonus, no extra
+    # self-description penalty), and a missing action / result is only asked about.
     if form in ("story", "pseudo_story"):
-        fire("A.story", paraphrase)
         if not sar.get("action"):
-            fire("A.sar_missing_action", "the answer doesn't say what the candidate did")
-            probe = "action" if can_probe("action") else None
+            probe = "action" if can_probe("action") else None  # [LIT: bangerter2023, brosy2020]
         elif not sar.get("result"):
-            fire("A.sar_missing_result", "the answer doesn't say how it ended")
             probe = "result" if can_probe("result") else None
     elif not a.get("concrete_example"):
         if can_probe("example"):
             probe = "example"  # one probe before any penalty [LIT: brosy2020]
         else:
-            if form == "self_description":
-                fire("A.self_description_after_probe", "still no concrete example after a follow-up")
             fire("A.no_example_after_probes", "no concrete example after the follow-up")
 
     # C. Authenticity
@@ -167,8 +159,6 @@ def update(prev: InterviewerState, appraisal: dict, turn_label, probes_asked, cf
         fire(rule, f"{c.get('capability', '')}: {c.get('evidence', '')}")
     if a.get("interest_in_company"):
         fire("D.interest_in_company", "expressed interest in the company")
-    if cfg.get("similarity_bias") and a.get("shared_interest"):
-        fire("D.shared_interest", a["shared_interest"])
 
     # Persona reactivity scales emotion changes [DESIGN]
     react = p.get("reactivity") or {}
@@ -200,7 +190,7 @@ def update(prev: InterviewerState, appraisal: dict, turn_label, probes_asked, cf
                        "lit": RULE_LIT["initial_weight_decay"]})
 
     # Confidence grows with content evidence [LIT: frieder2016 for the idea; rate DESIGN]
-    evidence = sum(1 for d in deltas if d["rule"].startswith(("A.story", "C.", "D.")))
+    evidence = sum(1 for d in deltas if d["rule"].startswith(("C.", "D.")))
     if evidence:
         _move(st.state, "confidence", st.state["confidence"] + evidence * cfg["confidence_per_evidence"], cap,
               deltas, f"{evidence} pieces of content evidence", "confidence")

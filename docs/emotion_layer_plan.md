@@ -161,6 +161,28 @@ expression plan), possibly the website (persona style field, trace view).
   of acknowledgements/reactions stays as decided. The face emotion stays the
   classifier's (appraisal table) until the researcher approves the C2 mapping
   table; meanwhile the mapped emotion is logged next to it.
+- **2026-11-29 → every answer type is treated the same.** The response form
+  no longer changes any value: the story bonus (`A.story`), the extra
+  self-description penalty (`A.self_description_after_probe`) and the
+  confusion for a story's missing action / result (`A.sar_missing_*`) were
+  removed. The probes stay (what *you* did / how it ended for a story, a
+  concrete example for the other types); the only group-A value change left is
+  `A.no_example_after_probes`, the same for every non-story type. The response
+  form is still extracted and logged (it chooses which probe to ask).
+- **2026-11-29 → the interviewer thinks after every answer, not only Main.**
+  The interviewer layer (appraisal + rules, the interviewer's "emotion" =
+  its thoughts) also runs on the scripted opening answers (about yourself,
+  interest in the role, strength, something to improve), with probes like a
+  Main question. Skipped: small talk, recognised by the phrases in
+  `config.NO_THOUGHTS_PHRASES` ("מה שלומך", "מה קורה", "איך הייתה הדרך"…), the
+  Closing and the friend debrief. The face expression stays on PBDI questions
+  only (it takes time). Since the opening answers come first, the initial
+  impression now forms from them.
+- **2026-11-29 → `liking`, `pp_spark` and `warmth` removed**, with the
+  shared-hobby rule (`D.shared_interest`) and the `similarity_bias` switch
+  (C6). None of them could move while similarity was off. The state has 7
+  values and the interviewer 11 internal emotions; HAPPINESS is still reached
+  through the `trust` emotion.
 - **Company values (P-O)** — five, researcher-approved, grounded in
   `docs/literature/interviewer_emotion_layer.md` (Company values section):
   honesty & integrity; responsibility & reliability; concern for others &

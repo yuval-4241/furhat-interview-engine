@@ -1,13 +1,8 @@
 """
-furhat_client.py -- HTTP client for furhat-emotion-study's RemoteControl
-bridge, for the live interaction demo (interaction_app.py).
-
-Unlike robot_bridge.py (gated behind config.ROBOT_REACTION_ENABLED, used
-by the synthetic-persona pipeline), this module always attempts the
-call -- the live-interaction app's whole purpose is talking to a real/
-virtual robot. Never raises: a disconnected robot must never break a
-live session, it just means the turn continues without a robot reaction
-(interaction_app.py surfaces that to the operator).
+furhat_client.py -- HTTP client for the interview-skill's bridge
+(furhat-emotion-study, localhost:8765): say, react, listen, persona, health.
+Never raises: a disconnected robot must never break a live session; the
+caller sees a "not sent" result and decides what to do.
 """
 
 import json
@@ -16,7 +11,7 @@ import requests
 
 import config
 
-TIMEOUT = 2.0  # seconds -- same budget robot_bridge.py uses
+TIMEOUT = 2.0  # seconds -- never let a dead robot connection stall the Engine
 
 
 def say(text: str, language: str = None, gender: str = None, gestures: bool = True,

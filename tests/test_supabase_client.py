@@ -53,7 +53,7 @@ def _data_calls(calls):
 
 def test_missing_credentials_raise(monkeypatch):
     monkeypatch.setattr(sb.config, "ENGINE_PASSWORD", "")
-    with pytest.raises(sb.Base44Error):
+    with pytest.raises(sb.LabDBError):
         sb.get_record("Turn", "t1")
 
 
@@ -98,13 +98,13 @@ def test_descending_sort(monkeypatch):
 def test_filtering_on_order_column_is_refused(monkeypatch):
     # "order" is also PostgREST's sort parameter, so order=eq.3 would be misread
     _server(monkeypatch)
-    with pytest.raises(sb.Base44Error):
+    with pytest.raises(sb.LabDBError):
         sb.list_records("Turn", {"order": 3})
 
 
 def test_get_record_not_found_raises(monkeypatch):
     _server(monkeypatch, ([], 200))
-    with pytest.raises(sb.Base44Error):
+    with pytest.raises(sb.LabDBError):
         sb.get_record("Persona", "missing")
 
 
@@ -131,7 +131,7 @@ def test_update_patches_by_id(monkeypatch):
 def test_update_that_changes_no_row_raises(monkeypatch):
     # missing row, or the database's permissions blocked the write: the worker must know
     _server(monkeypatch, ([], 200))
-    with pytest.raises(sb.Base44Error):
+    with pytest.raises(sb.LabDBError):
         sb.update_record("Turn", "t1", {"status": "done"})
 
 
@@ -164,7 +164,7 @@ def test_429_raises_rate_limited(monkeypatch):
         sb.list_records("Session")
 
 
-def test_http_error_raises_base44_error(monkeypatch):
+def test_http_error_raises_website_error(monkeypatch):
     _server(monkeypatch, ({"message": "permission denied"}, 403))
-    with pytest.raises(sb.Base44Error):
+    with pytest.raises(sb.LabDBError):
         sb.list_records("Session")

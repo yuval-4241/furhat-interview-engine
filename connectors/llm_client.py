@@ -6,7 +6,7 @@ Nothing else in the project imports `openai` directly.
 
 Why this file exists: today it's the lab server. If that changes (real
 OpenAI, Anthropic, a different lab box) — this is the ONE file that changes.
-Everything else (personas.py, evaluator.py, ...) stays untouched.
+Everything else stays untouched.
 
 This is an "OpenAI-compatible" client: the lab server speaks the same API
 shape as OpenAI's, just with a different base_url and token.

@@ -25,12 +25,9 @@ Report:
 - belittles_others [DESIGN]: true if the CONTENT shows the candidate belittling or dismissing other people (colleagues, customers, others' work).
 - off_topic [DESIGN]: true if the content is unrelated to the question and to the job.
 - interest_in_company [LIT: higgins_judge2004]: true if the CONTENT shows genuine interest in the company or role (what they want to do or learn there). Flattering the company or the interviewer, or simply agreeing with the interviewer, does NOT count. [DESIGN: researcher decision 2026-11-19 -- the paper's evidence is about ingratiation, which this rule must not reward]
-{shared_interest_rule}
 
-Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), concrete_example, specific_details, admitted_mistake, vague_all_success, belittles_others, off_topic, values (list), capabilities (list), interest_in_company, shared_interest (string, "" if none)."""
+Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), concrete_example, specific_details, admitted_mistake, vague_all_success, belittles_others, off_topic, values (list), capabilities (list), interest_in_company."""
 
-SHARED_INTEREST_ON = """- shared_interest [LIT: rivera2012]: a hobby, interest or background the candidate mentions that the interviewer shares ({interviewer_interests}); "" if none."""
-SHARED_INTEREST_OFF = """- shared_interest: always "" (similarity is switched off). [DESIGN: decision C6]"""
 
 # Follow-up probes for missing CONTENT [LIT: brosy2020: probing increases
 # storytelling]; wording [DESIGN], researcher review. Slash forms are rendered

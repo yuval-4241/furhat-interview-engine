@@ -1,15 +1,17 @@
-"""Shared fakes for the worker tests: an in-memory Base44 and a scripted robot."""
+"""Shared fakes for the worker tests: an in-memory lab website and a scripted robot."""
 
 import itertools
 
-from connectors import base44_client
-class FakeBase44:
-    """In-memory stand-in for base44_client: exact-match queries, compare-and-set claim.
+from connectors import supabase_client
+
+
+class FakeLabDB:
+    """In-memory stand-in for supabase_client: exact-match queries, compare-and-set claim.
 
     Every status write is logged, so tests can check a turn walked its statuses in order."""
 
-    Base44Error = base44_client.Base44Error
-    RateLimited = base44_client.RateLimited
+    LabDBError = supabase_client.LabDBError
+    RateLimited = supabase_client.RateLimited
 
     def __init__(self):
         self.records = {}

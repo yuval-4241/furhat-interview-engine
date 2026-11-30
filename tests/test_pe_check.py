@@ -47,11 +47,6 @@ def test_grade_lets_llm_errors_propagate(monkeypatch):
         pe_check.grade_pe_answer("ANGER", "כועס")
 
 
-def test_check_pe_answer_keeps_match_shape(monkeypatch):
-    _llm_returns(monkeypatch, '{"result": "Partial", "explanation": "קרוב"}')
-    assert pe_check.check_pe_answer("HAPPINESS", "התלהבת") == {
-        "match": False, "explanation": "קרוב", "result": "Partial"}
-
 
 def test_word_lists_cover_every_displayable_emotion():
     from engine import emotion_classifier
@@ -112,8 +107,3 @@ def test_prompt_grades_reason_on_content_only():
 
 def test_reason_results_constant():
     assert pe_check.REASON_RESULTS == ("Matches", "Partly", "No", "Missing")
-
-
-def test_check_pe_answer_shape_unchanged(monkeypatch):
-    _llm_returns(monkeypatch, '{"result": "Correct", "explanation": "x"}')
-    assert set(pe_check.check_pe_answer("HAPPINESS", "שמחת")) == {"match", "explanation", "result"}

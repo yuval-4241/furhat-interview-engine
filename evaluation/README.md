@@ -1,15 +1,11 @@
-# evaluation/ — evaluation and the research pipeline
-
-Content-only evaluation of answers, the No-Masking guardrail, and the synthetic-candidate pipeline used to test them.
-Run one conversation: `python -m evaluation.graph`.
+# evaluation/ — the No-Masking guardrail
 
 | File | What it does |
 |---|---|
-| `evaluator.py` | Content-only evaluation of an answer (GOOD/NEUTRAL/BAD + valence/arousal stance) |
-| `guardrail.py` | No-Masking guardrail: flags style-bias language; category/VA consistency check |
-| `schemas.py` | Validates the evaluator's JSON before it is trusted |
-| `personas.py` | Synthetic candidates in different communication styles (bias probe) |
-| `graph.py` | The evaluation pipeline as a LangGraph state machine |
-| `review_queue.py` | Low-confidence or flagged items for human review |
-| `question_bank.py` | Loads the interview question set (data/seeds/) |
-| `response_bank.py` | The older valence/arousal reply bank (data/seeds/) |
+| `guardrail.py` | No-Masking guardrail: flags style-bias language in the robot's generated lines |
+
+The offline evaluator pipeline (evaluator, LangGraph graph, synthetic personas,
+review queue, A/B and bias tests) and the question bank were removed on
+2026-11-28: they were not used since the website went live (the website owns
+the questions). They are in git history; the idea that remains is in
+`docs/tasks/future_ideas.md`.

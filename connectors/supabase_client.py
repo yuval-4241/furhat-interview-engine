@@ -1,12 +1,13 @@
 """
-Supabase client — talks to the new lab website (Supabase / PostgREST) with
-the same functions as base44_client.py, so the worker and the flow don't
-change. lab_db.py picks which one is used (config.LAB_BACKEND).
+Supabase client — the only file that talks to the lab website (Supabase /
+PostgREST): list_records, get_record, create_record, update_record, claim.
+The website is frontend + DB only and never calls the Engine; the Engine
+polls by status and writes back.
 
 The Engine signs in as its own user (role "engine"); the database enforces
-what that account may read and write. Errors RAISE Base44Error/RateLimited
-(the same classes as base44_client), because the worker must know a write
-failed.
+what that account may read and write. Errors RAISE LabDBError / RateLimited
+(unlike furhat_client.py, which never raises), because the worker must know
+a write failed.
 
 API reference: the website repo's migration/ENGINE_API.md
 """
@@ -17,7 +18,14 @@ import time
 import requests
 
 import config
-from connectors.base44_client import Base44Error, RateLimited
+
+
+class LabDBError(Exception):
+    """A website read or write failed (network, HTTP error, not allowed)."""
+
+
+class RateLimited(LabDBError):
+    """HTTP 429: too many requests; the worker backs off."""
 
 TABLES = {
     "Session": "sessions",
@@ -37,7 +45,7 @@ def _check_config() -> None:
     missing = [n for n in ("SUPABASE_URL", "SUPABASE_KEY", "ENGINE_EMAIL", "ENGINE_PASSWORD")
                if not getattr(config, n)]
     if missing:
-        raise Base44Error(f"not set: {', '.join(missing)}")
+        raise LabDBError(f"not set: {', '.join(missing)}")
 
 
 def _token(force: bool = False) -> str:
@@ -54,7 +62,7 @@ def _token(force: bool = False) -> str:
             try:
                 resp.raise_for_status()
             except requests.exceptions.RequestException as e:
-                raise Base44Error(f"Engine sign-in failed: {e}") from e
+                raise LabDBError(f"Engine sign-in failed: {e}") from e
             data = resp.json()
             _session["token"] = data["access_token"]
             _session["expires_at"] = time.time() + data.get("expires_in", 3600) - 60
@@ -63,7 +71,7 @@ def _token(force: bool = False) -> str:
 
 def _table(entity: str) -> str:
     if entity not in TABLES:
-        raise Base44Error(f"unknown entity {entity!r}")
+        raise LabDBError(f"unknown entity {entity!r}")
     return TABLES[entity]
 
 
@@ -88,7 +96,7 @@ def _request(method: str, entity: str, params: dict = None, json: dict = None):
                 continue  # token expired early: sign in again and retry once
             if status == 429:
                 raise RateLimited(f"{method} {url} rate-limited (429)") from e
-            raise Base44Error(f"{method} {url} failed: {e}") from e
+            raise LabDBError(f"{method} {url} failed: {e}") from e
 
 
 def _filter(value) -> str:
@@ -104,7 +112,7 @@ def list_records(entity: str, query: dict = None, sort: str = None, limit: int =
     params = {"select": "*", "limit": limit}
     for field, value in (query or {}).items():
         if field == "order":
-            raise Base44Error("can't filter on the 'order' column (it is PostgREST's sort parameter)")
+            raise LabDBError("can't filter on the 'order' column (it is PostgREST's sort parameter)")
         params[field] = _filter(value)
     if sort:
         params["order"] = f"{sort[1:]}.desc" if sort.startswith("-") else f"{sort}.asc"
@@ -114,7 +122,7 @@ def list_records(entity: str, query: dict = None, sort: str = None, limit: int =
 def get_record(entity: str, record_id: str) -> dict:
     rows = _request("GET", entity, params={"select": "*", "id": f"eq.{record_id}"})
     if not rows:
-        raise Base44Error(f"{entity} {record_id} not found")
+        raise LabDBError(f"{entity} {record_id} not found")
     return rows[0]
 
 
@@ -125,7 +133,7 @@ def create_record(entity: str, fields: dict) -> dict:
 def update_record(entity: str, record_id: str, fields: dict) -> dict:
     rows = _request("PATCH", entity, params={"id": f"eq.{record_id}"}, json=fields)
     if not rows:  # no such row, or the database's permissions refused the write
-        raise Base44Error(f"{entity} {record_id} not updated (missing or not allowed)")
+        raise LabDBError(f"{entity} {record_id} not updated (missing or not allowed)")
     return rows[0]
 
 

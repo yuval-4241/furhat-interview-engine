@@ -9,7 +9,7 @@ import json
 import re
 
 from connectors import llm_client
-from prompts.appraisal_prompt import APPRAISAL_SYSTEM_PROMPT, SHARED_INTEREST_OFF, SHARED_INTEREST_ON
+from prompts.appraisal_prompt import APPRAISAL_SYSTEM_PROMPT
 
 FORMS = ("story", "pseudo_story", "exemplification", "value_opinion", "self_description")
 
@@ -19,14 +19,12 @@ def empty(paraphrase: str = "") -> dict:
             "concrete_example": True,  # no evidence must not trigger a probe or a penalty
             "specific_details": False, "admitted_mistake": False, "vague_all_success": False,
             "belittles_others": False, "off_topic": False,
-            "values": [], "capabilities": [], "interest_in_company": False, "shared_interest": ""}
+            "values": [], "capabilities": [], "interest_in_company": False}
 
 
 def system_prompt(cfg: dict) -> str:
     values = "\n".join(f'  - "{k}": {v}' for k, v in cfg["company_values"].items())
-    shared = (SHARED_INTEREST_ON.format(interviewer_interests=", ".join(cfg.get("interviewer_interests") or []) or "none")
-              if cfg.get("similarity_bias") else SHARED_INTEREST_OFF)
-    return APPRAISAL_SYSTEM_PROMPT.format(company_values=values, shared_interest_rule=shared)
+    return APPRAISAL_SYSTEM_PROMPT.format(company_values=values)
 
 
 def _normalise(data: dict, cfg: dict) -> dict:
@@ -42,7 +40,6 @@ def _normalise(data: dict, cfg: dict) -> dict:
                      and v.get("direction") in ("shown", "violated")]
     out["capabilities"] = [c for c in data.get("capabilities") or []
                            if isinstance(c, dict) and c.get("direction") in ("shown", "gap")]
-    out["shared_interest"] = str(data.get("shared_interest") or "") if cfg.get("similarity_bias") else ""
     return out
 
 

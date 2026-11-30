@@ -44,7 +44,7 @@ def test_an_invented_turning_point_is_caught(session):
     records = interviewer.read_trace("s1")
     d = perspective.build_debrief(records)
     d["turning_points"].append({"turn": 99, "said": "never said", "changes": [
-        {"turn": 99, "var": "warmth", "change": 0.1, "trigger": "invented", "rule": "A.story", "lit": []}]})
+        {"turn": 99, "var": "interest", "change": 0.1, "trigger": "invented", "rule": "C.specific_details", "lit": []}]})
     assert not perspective.claims_are_traceable(d, records)
 
 

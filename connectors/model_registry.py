@@ -1,28 +1,13 @@
 """
-model_registry.py — keeps the website's LLMModel list in sync with
-config.LLM_MODELS (the one place new models are added), and resolves which
-model a Session should run on.
+model_registry.py — resolves which model a Session runs on: the website's
+LLMModel record, if it is active and known in config.LLM_MODELS with its
+provider's key set; otherwise config.MODEL_DEFAULT.
 """
 
-from connectors.lab_db import client as b44
+from connectors import supabase_client as db
 import config
 from connectors import llm_client
-_engine_key_cache = {}  # LLMModel id -> engine_key (saves Base44 list budget)
-
-
-def sync_to_base44() -> None:
-    """Upsert every registry model; active = its provider's key is set. Never deletes."""
-    existing = {r.get("engine_key"): r for r in b44.list_records("LLMModel", limit=500)}
-    for key, entry in config.LLM_MODELS.items():
-        fields = {"engine_key": key, "display_name": entry["display_name"],
-                  "active": llm_client.provider_has_key(entry["provider"])}
-        if key in existing:
-            b44.update_record("LLMModel", existing[key]["id"], fields)
-        else:
-            b44.create_record("LLMModel", fields)
-    for key, rec in existing.items():
-        if key not in config.LLM_MODELS and rec.get("active"):
-            b44.update_record("LLMModel", rec["id"], {"active": False})
+_engine_key_cache = {}  # LLMModel id -> engine_key (one lookup per model)
 
 
 def model_for_session(session: dict) -> str:
@@ -31,10 +16,10 @@ def model_for_session(session: dict) -> str:
         return config.MODEL_DEFAULT
     if model_id not in _engine_key_cache:
         try:
-            rec = b44.get_record("LLMModel", model_id)
-        except b44.RateLimited:
+            rec = db.get_record("LLMModel", model_id)
+        except db.RateLimited:
             raise
-        except b44.Base44Error as e:
+        except db.LabDBError as e:
             # can't tell a deleted record from a 5xx/timeout, so treat it as transient: don't cache
             print(f"[model_registry] session model {model_id!r} lookup failed ({e}) — using {config.MODEL_DEFAULT}")
             return config.MODEL_DEFAULT

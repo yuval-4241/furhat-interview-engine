@@ -12,7 +12,6 @@ Run the Engine: `python -m engine.engine_worker` (or the `engine` alias).
 | `emotion_classifier.py` | Picks the robot's emotion + intensity from the answer, and records what triggered it |
 | `reaction_line.py` | What the robot says with its emotional reaction (never names the emotion) |
 | `pe_check.py` | Grades the PE answer: emotion (Correct/Partial/Wrong) and reason (Matches/Partly/No/Missing) |
-| `pe_feedback.py` | The robot's line revealing what it felt and why |
 | `debrief.py` | The friend debrief: open questions, goodbye, extracting and grading the moments the participant told |
 | `hebrew_gender.py` | Says Hebrew slash forms ("ספר/י") in the participant's gender |
 | `llm_line.py` | Shared helper: one spoken line from the LLM, cleaned, with a fixed fallback |

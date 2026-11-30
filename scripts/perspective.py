@@ -17,7 +17,7 @@ python -m scripts.lexicon
 import json
 import sys
 
-from connectors import lab_db
+from connectors import supabase_client
 from engine import perspective, reflection_table
 
 SUMMARY_QUESTION = ("Walk me through your perspective on this interview: (1) how your feelings developed and the "
@@ -31,7 +31,7 @@ def _reflection(session_id: str):
     """The reflection's graded moments and the session's turns, from the website. ([], []) if
     the website can't be reached or there was no reflection."""
     try:
-        turns = lab_db.client.list_records("Turn", {"session": session_id}, limit=200)
+        turns = supabase_client.list_records("Turn", {"session": session_id}, limit=200)
     except Exception as e:
         print(f"(website not reachable, no reflection comparison: {type(e).__name__})")
         return [], []

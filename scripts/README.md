@@ -4,8 +4,6 @@ Run from the repo root with `python -m scripts.<name>`.
 
 | File | What it does |
 |---|---|
-| `run_demo.py` | Batch run: every persona x every session-1 question -> results/ |
-| `ab_test.py` | A/B test of the two evaluator prompts (chi-square, SciPy) -> results/ab_test_results* |
-| `bias_check.py` | No-Masking bias check between two personas -> results/bias_check_results* |
+| `perspective.py` | Researcher-only: talk with the interviewer about a finished session (`<session_id>`, `--summary`) |
+| `lexicon.py` | Approve the pending phrases of the synonym dictionary (data/emotion_lexicon.json) |
 | `listening_gestures.py` | Generate and review the robot's listening gestures (`generate`, `review`) |
-| `run.sh` | Starts the earlier live demo: builds the skill, waits for the robot, opens apps/interaction_app.py |

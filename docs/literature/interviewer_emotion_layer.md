@@ -6,7 +6,7 @@ Added 2026-11-19 from the researcher's spec (the entries exactly as given;
 (nothing is built yet — conflicts C1–C8 there wait for decisions).
 
 - `barrick2010`: Barrick, M. R., Swider, B. W., & Stewart, G. L. (2010). Initial evaluations in the interview: Relationships with subsequent interviewer evaluations and employment offers. *Journal of Applied Psychology, 95*(6), 1163–1172. https://doi.org/10.1037/a0019918
-  Used in: state vars `competence_impression` and `liking` kept separate; `initial_impression`.
+  Used in: `initial_impression`. (Until 2026-11-29 also `liking` kept separate from `competence_impression`; `liking` was removed.)
 - `barrick2012`: Barrick, M. R., Dustin, S. L., Giluk, T. L., Stewart, G. L., Shaffer, J. A., & Swider, B. W. (2012). Candidate characteristics driving initial impressions during rapport building: Implications for employment interview validity. *Journal of Occupational and Organizational Psychology, 85*(2), 330–352. https://doi.org/10.1111/j.2044-8325.2011.02036.x
   Used in: `initial_impression` (pending C1: No-Masking).
 - `swider2016`: Swider, B. W., Barrick, M. R., & Harris, T. B. (2016). Initial impressions: What they are, what they are not, and how they influence structured interview outcomes. *Journal of Applied Psychology, 101*(5), 625–638. https://doi.org/10.1037/apl0000077
@@ -18,9 +18,9 @@ Added 2026-11-19 from the researcher's spec (the entries exactly as given;
 - `zhao2023`: Zhao, S. (2023). *Exploring and monitoring interviewers' cognitive processes of decision making using think aloud method* [Doctoral thesis, University of Strathclyde]. https://stax.strath.ac.uk/concern/theses/tt44pn33c (note: doctoral thesis, not peer-reviewed article)
   Used in: per-turn private notes (think-aloud trace).
 - `bangerter2014`: Bangerter, A., Corvalan, P., & Cavin, C. (2014). Storytelling in the selection interview? How applicants respond to past behavior questions. *Journal of Business and Psychology, 29*(4), 593–604.
-  Used in: rule A, response-form classification (pending C1); Perspective Conversation §3.
+  Used in: response-form classification (logged; chooses which probe to ask; since 2026-11-29 it changes no value); Perspective Conversation §3.
 - `bangerter2023`: Bangerter, A., Mayor, E., Muralidhar, S., Kleinlogel, E. P., Gatica-Perez, D., & Schmid Mast, M. (2023). Automatic identification of storytelling responses to past-behavior interview questions via machine learning. *International Journal of Selection and Assessment.* [VERIFY volume/pages] — confirmed 2026-11-19 (journal, year, authors, content): https://consensus.app/papers/details/w:9998572b-d25a-4f43-b285-e516bdc49dc4/ — ML identified stories (78%) and situation / task-action / result utterances.
-  Used in: rule A, S-A-R check and missing-part probes (pending C1, C3); Perspective Conversation §3.
+  Used in: S-A-R check and the missing action / result probes (since 2026-11-29 a probe only, no value change); Perspective Conversation §3.
 - `brosy2020`: Brosy, J., Bangerter, A., & Ribeiro, S. (2020). Encouraging the production of narrative responses to past-behaviour interview questions: Effects of probing and information. [VERIFY journal, volume, pages] — found 2026-11-19: *European Journal of Work and Organizational Psychology*, listed as **2019** (the spec says 2020; check online vs. print year). https://consensus.app/papers/details/w:69bc7b2c-708e-46dd-a94a-ece79b177491/ — only ~50% of real answers to past-behavior questions were stories; probing produced more stories.
   Used in: one probe before penalising a non-story answer; targeted probes (pending C3).
 - `brosy_thesis`: Brosy, J. *A glimpse into social interactions in the selection interview: Disfluencies, storytelling, laughter and their impact on interview outcomes* [Doctoral thesis, Université de Neuchâtel]. [VERIFY year] — not found in Consensus (2026-11-19). A related peer-reviewed paper from the same work: Brosy, J., et al. (2020). Laughter in the selection interview: impression management or honest signal? *European Journal of Work and Organizational Psychology.* https://consensus.app/papers/details/w:7a3f2ad5-eb94-4e46-bac2-48b99ac04640/
@@ -32,7 +32,7 @@ Added 2026-11-19 from the researcher's spec (the entries exactly as given;
 - `kristof_brown2000`: Kristof-Brown, A. L. (2000). Perceived applicant fit: Distinguishing between recruiters' perceptions of person-job and person-organization fit. *Personnel Psychology, 53*(3), 643–671. https://doi.org/10.1111/j.1744-6570.2000.tb00217.x
   Used in: `pj_fit` vs `po_fit` kept separate; Perspective Conversation §5 (also in `interviewer_judgment.md`).
 - `rivera2012`: Rivera, L. A. (2012). Hiring as cultural matching: The case of elite professional service firms. *American Sociological Review, 77*(6), 999–1022. https://doi.org/10.1177/0003122412463213
-  Used in: `liking`, `pp_spark`, Airport Test (pending C6); Perspective Conversation §5.
+  Used in: nothing since 2026-11-29 (`liking`, `pp_spark` and the similarity rule were removed; kept here as the source for a possible later bias condition).
 - `higgins_judge2004`: Higgins, C. A., & Judge, T. A. (2004). The effect of applicant influence tactics on recruiter perceptions of fit and hiring recommendations: A field study. *Journal of Applied Psychology, 89*(4), 622–632. [VERIFY DOI] — confirmed 2026-11-19: https://consensus.app/papers/details/w:dd26bf60-f4a2-4553-addf-304da3036566/ — **note:** the effect is of applicant *ingratiation* (an influence tactic) on perceived fit; self-promotion had weak, non-significant effects.
   Used in: rule D (interest in the company / agreement → `po_fit` slight ↑).
 - `wilhelmy2016`: Wilhelmy, A., Kleinmann, M., König, C. J., Melchers, K. G., & Truxillo, D. M. (2016). How and why do interviewers try to make impressions on applicants? A qualitative study. *Journal of Applied Psychology, 101*(3), 313–332. https://doi.org/10.1037/apl0000046

@@ -40,19 +40,43 @@ def test_storyteller_raises_interest_and_competence_with_few_probes(cfg):
     assert sum(1 for r in hist if r.probe) == 0
 
 
-def test_self_describer_gets_one_probe_then_a_slight_drop_and_impatience(cfg):
+def test_self_describer_gets_one_probe_then_the_no_example_rule_only(cfg):
+    """Researcher decision 2026-11-29: every answer type is treated the same -- no extra
+    penalty for a self-description, only the no-example rule after the probe."""
     start, end, hist = run("self_describer", cfg)
     assert [r.probe for r in hist] == ["example", None]
-    assert "A.self_description_after_probe" in rules(hist[1:])
-    assert end.state["competence_impression"] < start.state["competence_impression"]
+    assert rules(hist[:1]) == []  # the first answer: a probe, no change
+    assert "A.no_example_after_probes" in rules(hist[1:])
+    assert end.state["competence_impression"] == start.state["competence_impression"]
     assert end.emotions["impatience"] > start.emotions["impatience"]
 
 
-def test_situation_only_gets_targeted_probes_and_confusion(cfg):
+def test_situation_only_gets_targeted_probes_without_changing_values(cfg):
+    """Researcher decision 2026-11-29: the missing action / result is asked about, but changes
+    no value (a story must not end up worse than a self-description)."""
     start, end, hist = run("situation_only", cfg)
     assert hist[0].probe == "action"   # the first answer said only the situation
     assert hist[1].probe == "result"   # then the action came, but no result
-    assert end.emotions["confusion"] > start.emotions["confusion"]
+    assert end.emotions["confusion"] == start.emotions["confusion"]
+    assert not any(r.startswith("A.") for r in rules(hist))
+
+
+@pytest.mark.parametrize("form", ["story", "pseudo_story", "exemplification", "value_opinion", "self_description"])
+def test_the_answer_type_alone_changes_nothing(cfg, form):
+    """Researcher decision 2026-11-29: the same content gives the same state whatever the type."""
+    start = ist.InterviewerState.initial(cfg)
+    res = ist.update(start, _ap(response_form=form), 1, [], cfg)
+    assert res.deltas == [] and res.probe is None
+    assert res.state.state == start.state and res.state.emotions == start.emotions
+
+
+def test_no_example_after_the_probe_is_the_same_for_every_non_story_type(cfg):
+    start = ist.InterviewerState.initial(cfg)
+    ends = {form: ist.update(start, _ap(response_form=form, concrete_example=False), 1, ["example"], cfg).state
+            for form in ("exemplification", "value_opinion", "self_description")}
+    first = ends["exemplification"]
+    for form, st in ends.items():
+        assert (st.state, st.emotions) == (first.state, first.emotions), form
 
 
 def test_polished_faker_raises_skepticism_and_lowers_trust(cfg):
@@ -67,14 +91,12 @@ def test_honest_with_mistake_raises_trust(cfg):
     assert end.emotions["trust"] > start.emotions["trust"]
 
 
-def test_shared_hobby_moves_spark_and_warmth_only_with_similarity_bias_on(cfg):
-    assert cfg["similarity_bias"] is False  # decision C6: off by default
-    start, off, _ = run("shared_hobby", cfg)
-    assert off.state["pp_spark"] == start.state["pp_spark"]
-    on_cfg = {**cfg, "similarity_bias": True}
-    start, on, _ = run("shared_hobby", on_cfg)
-    assert on.state["pp_spark"] > start.state["pp_spark"]
-    assert on.emotions["warmth"] > off.emotions["warmth"]
+def test_liking_spark_and_warmth_are_gone(cfg):
+    """Researcher decision 2026-11-29: liking, pp_spark and warmth (and the similarity rule) removed."""
+    for name in ("liking", "pp_spark"):
+        assert name not in ist.STATE_VARS and name not in cfg["initial_state"]
+    assert "warmth" not in ist.EMOTIONS and "warmth" not in cfg["initial_emotions"]
+    assert "D.shared_interest" not in ist.RULE_LIT and "similarity_bias" not in cfg
 
 
 def test_hesitant_delivery_does_not_lower_confidence(cfg):
@@ -93,7 +115,7 @@ def test_no_change_exceeds_the_cap(cfg):
            "concrete_example": True, "specific_details": True, "admitted_mistake": True, "vague_all_success": False,
            "values": [{"value": v, "direction": "shown", "evidence": "e"} for v in cfg["company_values"]],
            "capabilities": [{"capability": "c", "direction": "shown", "evidence": "e"}] * 5,
-           "interest_in_company": True, "shared_interest": ""}
+           "interest_in_company": True}
     start = ist.InterviewerState.initial(cfg)
     end = ist.update(start, big, 1, [], cfg).state
     for var in ist.STATE_VARS:
@@ -112,9 +134,10 @@ def test_every_change_names_its_trigger_rule_and_grounding(cfg):
 def test_the_same_transcript_gives_different_decisions_across_personas(cfg):
     """[LIT: graves_karren1992]: interviewers weight the same criteria differently -- the same
     candidate is hired by some personas and not by others."""
-    decisions = {p: ist.decide(run("situation_only", cfg, p)[1], cfg, p) for p in cfg["personas"]}
+    # honest_with_mistake (since 2026-11-29; situation_only no longer carries enough evidence)
+    decisions = {p: ist.decide(run("honest_with_mistake", cfg, p)[1], cfg, p) for p in cfg["personas"]}
     assert set(decisions.values()) == {"hire", "no_hire"}
-    scores = {p: ist.score(run("polished_faker", cfg, p)[1], cfg, p) for p in cfg["personas"]}
+    scores = {p: ist.score(run("honest_with_mistake", cfg, p)[1], cfg, p) for p in cfg["personas"]}
     assert len({round(v, 4) for v in scores.values()}) == len(cfg["personas"])
 
 
@@ -136,7 +159,7 @@ def _ap(**kw):
     base = {"paraphrase": "x", "response_form": "story", "sar": {"situation": True, "action": True, "result": True},
             "concrete_example": True, "specific_details": False, "admitted_mistake": False,
             "vague_all_success": False, "values": [], "capabilities": [], "interest_in_company": False,
-            "shared_interest": ""}
+            }
     return {**base, **kw}
 
 

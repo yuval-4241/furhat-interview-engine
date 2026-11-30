@@ -1,25 +1,15 @@
 """
-Emotion Classifier — direct emotion classification for the Furhat
-face+voice reaction, independent of evaluator.py.
+Emotion Classifier -- which emotion the robot's face shows after a main
+answer. One LLM call that sees only the question and the answer, and picks
+one emotion (CORE_EMOTIONS: Ekman's 7 plus EXCITED, BORED, SLEEPY, which
+EmotionsLibrary.kt also has gestures for) by the interviewer appraisal table
+(prompts/interviewer_appraisal_prompt.py), an intensity (2-3) and the reason
+(trigger). The reaction line (reaction_line.py) is written from the same
+emotion, so the face and the speech can't contradict each other.
 
-One LLM call, sees only (question, answer_text) -- not the evaluator's
-rationale or category -- so this stays a genuinely separate read on the
-answer's emotional content rather than a restatement of the evaluator's
-own judgment. Picks freely among Ekman's 7 core emotions plus 4 more
-circumplex-quadrant-fill emotions (EXCITED, BORED, SLEEPY, CALM) that
-EmotionsLibrary.kt also has gestures for -- no register restriction
-(unlike the earlier VA-keyed emotion_bank.py, which excluded
-ANGER/CONTEMPT/DISGUST as "too hostile" -- that restriction was a
-property of the old mechanism, deliberately dropped here). See
-docs/superpowers/specs/2026-08-16-emotion-first-classification-design.md.
-
-response_bank.py still needs a (valence, arousal) pair to pick spoken
-text, so this module also derives one from the classification result --
-valence from a fixed emotion lookup, arousal from intensity -- rather
-than reusing evaluator.py's own valence/arousal. Face (the classified
-emotion) and text (the derived-VA response) both trace back to this one
-classify_emotion() call, preserving the "one source of truth" coherence
-guarantee from the original VA-first design.
+It also derives a (valence, arousal) pair -- valence from a fixed emotion
+table, arousal from intensity -- which is recorded on the turn.
+Design: docs/superpowers/specs/2026-08-16-emotion-first-classification-design.md.
 """
 
 import json
@@ -57,16 +47,13 @@ EMOTION_TO_VALENCE = {
     "SLEEPY": "low",
 }
 
-# Arousal is derived from intensity, NOT fixed per emotion -- fixing both
-# per emotion would make most of response_bank.py's 9 VA cells permanently
-# unreachable (e.g. HAPPINESS always landing on high/high). This keeps all
-# 9 cells reachable via at least one emotion at some intensity.
+# Arousal is derived from intensity, NOT fixed per emotion (2026-08-16 design:
+# it kept all 9 valence/arousal cells of the old response bank reachable).
 INTENSITY_TO_AROUSAL = {1: "low", 2: "medium", 3: "high"}
 
-# Fail-closed default when the LLM returns something unparseable/invalid --
-# same "fail closed" philosophy as emotion_bank.pick_emotion_llm()'s
-# candidates[0] fallback. SURPRISE/2 is the mid-valence, mid-intensity
-# cell: a parsing failure implies neither a positive nor a negative read.
+# Fail-closed default when the LLM returns something unparseable/invalid.
+# SURPRISE/2 is the mid-valence, mid-intensity cell: a parsing failure
+# implies neither a positive nor a negative read.
 _FALLBACK = {"emotion": "SURPRISE", "intensity": 2, "trigger": ""}
 
 # Researcher decision 2026-11-19: the emotion is a real interviewer's appraisal of
@@ -108,8 +95,7 @@ def _strip_fences(text: str) -> str:
 
 
 # Reactions must be clearly visible on the face (researcher decision,
-# 2026-11-14): intensity 1 is raised to 2. So the low-arousal VA cells of
-# response_bank.py are no longer reached from here.
+# 2026-11-14): intensity 1 is raised to 2, so arousal is never "low".
 MIN_INTENSITY = 2
 
 

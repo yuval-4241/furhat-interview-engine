@@ -75,12 +75,11 @@ Each folder has its own README listing every file and what it does.
 |---|---|
 | [`engine/`](engine) | The Live session: the worker loop, the turn state machine, the robot's lines, emotion, PE grading, the friend debrief |
 | [`connectors/`](connectors) | Connections to the outside: LLM providers, the website's database, the robot, speech recognition |
-| [`evaluation/`](evaluation) | Content-only evaluation, the No-Masking guardrail, synthetic candidates, the research pipeline |
+| [`evaluation/`](evaluation) | The No-Masking guardrail |
 | [`scripts/`](scripts) | Things you run: batch runs, A/B test, bias check, listening gestures (`python -m scripts.<name>`) |
 | [`apps/`](apps) | Streamlit screens (`streamlit run apps/<name>.py`) |
 | [`prompts/`](prompts) | Every LLM prompt, and which are methodology-locked |
-| [`data/`](data) | Inputs (`seeds/`) and working data; large datasets gitignored |
-| [`results/`](results) | Outputs of the research scripts |
+| [`data/`](data) | Working data; large datasets gitignored |
 | [`tests/`](tests) | The test suite |
 | [`docs/`](docs) | Design documents, plans, backlog, literature (map: `docs/README.md`) |
 | `config.py` | All settings: models, thresholds, paths, voices, the No-Masking word list |

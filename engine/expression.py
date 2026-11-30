@@ -10,7 +10,7 @@ makes the robot announce a feeling.
 """
 
 # Signaling modes [LIT: wilhelmy2016]. Choice rules [DESIGN].
-MODES = ("attractiveness", "authenticity", "closeness", "professional_distance", "superiority_distance")
+MODES = ("attractiveness", "authenticity", "professional_distance", "superiority_distance")
 
 # Words that make a reply sound warm [DESIGN], for the tone check.
 WARM_MARKERS = ("איזה יופי", "מעולה", "נהדר", "כיף", "מדהים", "great", "wonderful", "amazing", "love")
@@ -19,8 +19,6 @@ WARM_MARKERS = ("איזה יופי", "מעולה", "נהדר", "כיף", "מדה
 def signaling_mode(state: dict, emotions: dict, cfg: dict, score: float) -> str:
     if emotions["skepticism"] > cfg["consistency_skepticism"] or state["trust"] < 0.4:
         return "professional_distance"  # skepticism -> distance, specific follow-ups [LIT: roulin2014, wilhelmy2016]
-    if cfg.get("similarity_bias") and emotions["warmth"] > 0.65:
-        return "closeness"  # [LIT: wilhelmy2016]
     if score >= cfg["hire_threshold"] and emotions["enthusiasm"] > 0.55:
         return "attractiveness"  # a positive impression -> selling the role [LIT: dougherty1994]
     return "authenticity"  # [DESIGN] the Examiner's default
@@ -55,7 +53,7 @@ def note(turn_label, appraisal: dict, deltas: list, probe, state: dict, cfg: dic
     fit = [f"{d['var']} {_ARROW[d['change'] > 0]} ({d['trigger']})" for d in deltas
            if d["rule"].startswith("D.") and d["var"] in ("pj_fit", "po_fit")]
     felt = [f"{d['var']} {_ARROW[d['change'] > 0]}{abs(d['change']):.2f} ({d['trigger']})" for d in deltas
-            if d["var"] in ("interest", "warmth", "enthusiasm", "skepticism", "confusion", "impatience",
+            if d["var"] in ("interest", "enthusiasm", "skepticism", "confusion", "impatience",
                             "irritation", "disappointment", "disdain", "aversion", "disengagement")]
     moved = sum(abs(d["change"]) for d in deltas)
     lines = [f"[NOTE turn {turn_label}]",

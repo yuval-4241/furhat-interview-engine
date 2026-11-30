@@ -6,8 +6,6 @@ to a fixed line per emotion when the LLM fails twice, when the No-Masking
 guardrail flags the line, or when the line names the emotion (that would
 give away the PE answer). Never raises.
 
-Replaces response_bank.py's placeholder lines as the spoken reply; the
-derived valence/arousal are still recorded on the turn.
 """
 
 from evaluation import guardrail

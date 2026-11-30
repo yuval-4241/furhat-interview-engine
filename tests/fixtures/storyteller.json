@@ -28,8 +28,7 @@
       "evidence": "traced the bug"
      }
     ],
-    "interest_in_company": false,
-    "shared_interest": ""
+    "interest_in_company": false
    }
   },
   {
@@ -60,8 +59,7 @@
       "evidence": "wrote a guide"
      }
     ],
-    "interest_in_company": false,
-    "shared_interest": ""
+    "interest_in_company": false
    }
   },
   {
@@ -92,8 +90,7 @@
       "evidence": "rebuilt it"
      }
     ],
-    "interest_in_company": false,
-    "shared_interest": ""
+    "interest_in_company": false
    }
   }
  ]

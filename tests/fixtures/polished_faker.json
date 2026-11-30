@@ -16,8 +16,7 @@
     "vague_all_success": true,
     "values": [],
     "capabilities": [],
-    "interest_in_company": false,
-    "shared_interest": ""
+    "interest_in_company": false
    }
   },
   {
@@ -36,8 +35,7 @@
     "vague_all_success": true,
     "values": [],
     "capabilities": [],
-    "interest_in_company": false,
-    "shared_interest": ""
+    "interest_in_company": false
    }
   }
  ]

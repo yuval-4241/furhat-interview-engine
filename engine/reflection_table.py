@@ -136,6 +136,12 @@ def _he(emotion: str) -> str:
     return f"{EMOTION_HE[emotion]} ({emotion})" if emotion in EMOTION_HE else emotion
 
 
+def display_rows(rows: list) -> list:
+    """The rows as the website shows them: emotions as "שמחה (HAPPINESS)", like the Excel file."""
+    return [{**row, **{col: _he(row.get(col, "")) for col in ("words_point_to", "robot_emotion", "internal_emotion")}}
+            for row in rows]
+
+
 def write_xlsx(rows: list, path) -> Path:
     """One row per moment, Hebrew headers, emotions shown as "שמחה (HAPPINESS)"."""
     import pandas as pd

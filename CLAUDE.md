@@ -4,40 +4,41 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Conversation Engine v1 — synthetic-tested evaluator pipeline for a Furhat
-social robot job-interview training system (thesis project). The **No-Masking
-constraint is a hard methodology requirement**: the evaluator must judge
-answer *content* only, never delivery style (tone, eye contact, STAR
-structure, directness) — this is what `guardrail.py` and
+Conversation Engine — the Python Engine behind a Furhat social robot
+job-interview training system (thesis project). It runs Live sessions from
+the experiment website: small talk, interview questions, the robot's
+emotional reaction to each answer (face + speech), and the friend debrief
+(the reflection phase, where perspective-taking is measured). The **No-Masking
+constraint is a hard methodology requirement**: everything the Engine judges
+or says is about answer *content* only, never delivery style (tone, eye
+contact, STAR structure, directness) — this is what `guardrail.py` and
 `config.NO_MASKING_FLAG_PATTERNS` exist to enforce and audit. Every design
-decision gets checked against this constraint, including test scaffolding
-like `personas.py` and the guardrail's own pattern list.
+decision gets checked against this constraint.
 
-Robot integration (Furhat) is now a working prototype, not wired up by
-default: `graph.py`'s `select_response()` optionally sends a coordinated
-facial-emotion + spoken-reply reaction to a separate Furhat Skill project
-(`furhat-emotion-study`, a different repo, Kotlin/JVM) over a local HTTP
-bridge. Gated by `config.ROBOT_REACTION_ENABLED` (env-driven, **default
-False**) — `pytest`, `run_demo.py`, and `ab_test.py` never attempt the call
-unless it's explicitly turned on. See
-`docs/superpowers/specs/2026-08-11-robot-reaction-bridge-design.md`.
+The robot side is a separate Furhat Skill project (`furhat-emotion-study`,
+Kotlin/JVM, the `interview-skill`), reached over a local HTTP bridge
+(`furhat_client.py`).
+
+The earlier offline evaluator pipeline (GOOD/NEUTRAL/BAD evaluator,
+LangGraph graph, synthetic personas, review queue, A/B and bias tests) was
+removed on 2026-11-28 (unused since the website); it is in git history, and
+the idea that remains is in `docs/tasks/future_ideas.md`.
 
 ## Stack
 
 - Python 3.10+
 - LLM access via an OpenAI-compatible client (`llm_client.py`) — the lab GPU
   server, OpenAI, or OpenRouter. Models are split by task (`.env`):
-  `LLM_JUDGMENT_MODEL` (evaluator, emotion classifier, PE check; today
+  `LLM_JUDGMENT_MODEL` (emotion classifier, PE check, debrief grading; today
   `openai/gpt-5`) and `LLM_LINES_MODEL` (the robot's generated lines; today
-  `openai/gpt-oss-20b`). Empty -> the session's model, as before.
-- Orchestration: LangGraph (`graph.py`)
-- Data analysis: pandas + scipy (`ab_test.py`)
-- Demo: Streamlit (`demo_app.py`, `interaction_app.py`)
+  `google/gemini-3.8-flash`), `LLM_APPRAISAL_MODEL` (the interviewer layer's
+  appraisal; today `google/gemini-3.8-flash`). Empty -> the session's model, as before.
+- Data: pandas (the reflection table -> Excel), NumPy (listening gestures)
+- Streamlit: `apps/gesture_review_app.py` (listening-gesture review)
 - Experiment website: "Furhat Interview Lab" (frontend + DB only). Since
   2026-11-10 a Claude-built site on Supabase (`supabase_client.py`, PostgREST
-  over `requests`, signs in as the `engine` user); the old Base44 app is
-  still reachable via `base44_client.py`. `lab_db.py` picks one by
-  `LAB_BACKEND` in `.env` (`supabase` / `base44`). Contract: the website
+  over `requests`, signs in as the `engine` user). The old Base44 app and
+  its client were removed on 2026-11-28. Contract: the website
   repo's `ENGINE_INTEGRATION.md` and `migration/ENGINE_API.md`
 
 ## Commands
@@ -49,7 +50,7 @@ pip install -r requirements.txt
 export LAB_LLM_TOKEN="your_token"        # or set LLM_PROVIDER=openai + OPENAI_API_KEY
 
 # .env is NOT auto-loaded by Python — load it into each new terminal
-# (holds BASE44_APP_ID / BASE44_API_TOKEN among others)
+# (holds the Supabase sign-in and the model keys among others)
 set -a; source .env; set +a
 
 # Run the Engine worker (shortcut: type `engine` — an alias in ~/.zshrc that
@@ -58,131 +59,78 @@ set -a; source .env; set +a
 # To recreate the shortcut on a new machine, add to ~/.zshrc:
 # alias engine='(cd ~/Documents/GitHub/conversation_engine && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)'
 
-# Read-only check that the website connection works (whichever LAB_BACKEND is set)
-python -c "from connectors import lab_db; print(lab_db.client.list_records('EngineHeartbeat'))"
+# Read-only check that the website connection works
+python -c "from connectors import supabase_client as db; print(db.list_records('EngineHeartbeat'))"
 
-# Run one conversation through the full graph (prints final state as JSON)
-python -m evaluation.graph
-
-# Batch runner: every persona x every session_1 question, writes results/ + appends to data/run_log.jsonl
-python -m scripts.run_demo
-
-# A/B test evaluator prompt variants A vs B (scipy chi-square test), writes results/ab_test_results.{csv,json}
-python -m scripts.ab_test --n 20
-
-# Smoke-test a single module standalone, e.g.:
-python -c "import evaluator; print(evaluator.evaluate('Tell me about yourself', 'I have 5 years in QA.'))"
+# The researcher's tools after a session
+python -m scripts.perspective <session_id>   # talk with the interviewer about the session
+python -m scripts.lexicon                     # approve the synonym dictionary's pending phrases
 ```
 
 To add an LLM model: see the ▶▶ ADD NEW LLM MODELS HERE ◀◀ block in
-`config.py` (`LLM_PROVIDERS` / `LLM_MODELS`). It is synced to the website at
-worker startup.
+`config.py` (`LLM_PROVIDERS` / `LLM_MODELS`), and add it on the website
+(admin → models) with the same `engine_key`.
 
 ```bash
-# Run the automated test suite (355 passed, 5 skipped: schemas, guardrail, consistency,
-# evaluator, graph routing, emotion classifier, robot-reaction bridge,
-# PE check, Base44 client, engine worker, model registry, Furhat client, ...)
+# Run the automated test suite (384 passed, 5 skipped: conversation flow, engine
+# worker, emotion classifier, guardrail, PE check, debrief, reflection table,
+# interviewer layer, website clients, model registry, Furhat client, ...)
 pytest tests/ -v
 
 # Real-LLM smoke tests (skipped unless RUN_LLM_SMOKE=1; needs a model key)
 RUN_LLM_SMOKE=1 pytest tests/test_llm_smoke.py -v
 ```
 
-Beyond the automated suite, end-to-end verification is also done by running
-the modules/scripts above and inspecting output (e.g. `python -m evaluation.graph` for
-a real, non-mocked full-pipeline pass).
+Beyond the automated suite, end-to-end verification is a Live session on the
+robot, run by the researcher (never start the Engine from Claude).
 
 ## Architecture
 
 **Folder layout (since 2026-11-17):** the modules below live in packages —
-`engine/` (the Live session), `connectors/` (LLM, website DB, robot, STT),
-`evaluation/` (evaluator, guardrail, personas, graph), `scripts/` (run with
+`engine/` (the Live session), `connectors/` (LLM, website DB, robot),
+`evaluation/` (No-Masking guardrail), `scripts/` (run with
 `python -m scripts.<name>`), `apps/` (Streamlit, `streamlit run apps/<name>.py`).
 `config.py` and `prompts/` stay at the root. Import as `from engine import
 small_talk`. Each folder's README lists its files.
 
-Five independently-testable pieces wired into one LangGraph state machine
-(`graph.py`):
+One Main answer in a Live session (the interviewer layer also runs on the
+scripted opening answers, except small talk in `config.NO_THOUGHTS_PHRASES`;
+the face reaction is PBDI only):
 
 ```
-persona answer -> evaluator -> schema guard (retry once on failure)
-                                    |
-                        still invalid after retry?
-                    yes -> review queue
-                    no  -> guardrail check
-                                    |
-                low confidence OR flagged?
-                    yes -> review queue
-                    no  -> response bank -> final robot reply
+participant's answer
+   ├─ appraisal (interviewer layer: state, private note, follow-up probe?) ┐ in parallel
+   └─ emotion classifier (face emotion + intensity + trigger)              ┘
+        -> reaction line (what the robot says, from the same emotion)
+        -> researcher's Approve -> robot face + speech
+last turn: Debrief (the friend) -> extract_moments -> reflection table
 ```
 
-- **`personas.py`** (#8 synthetic participant) — generates fake candidate
-  answers in different communication styles via `generate_synthetic_answer()`.
-  Doubles as a bias probe: if the evaluator scores non-linear/minimal/blunt
-  personas worse than `concise_confident` at equal information content,
-  that's evidence of style bias to fix upstream.
-- **`evaluator.py`** (#2) — `evaluate()` makes one LLM call that returns
-  category (GOOD/NEUTRAL/BAD, content-presence-only) *and* an independent
-  valence/arousal "interpretive stance" + rationale, in a single JSON
-  response. Category and VA are deliberately decoupled — VA is not a quality
-  readout, so an internally "inconsistent" pair (e.g. `BAD` + high valence)
-  is allowed by design, not a bug. Takes an optional `retry_hint` string,
-  used by `graph.py` to re-prompt with the Pydantic validation error when
-  the first response fails the schema guard. Its `valence`/`arousal` still
-  feed `EvaluatorOutputSchema` validation, `guardrail.check_consistency()`,
-  and `run_log.jsonl` — since `emotion_classifier.py` was introduced, they
-  no longer determine the robot's spoken reply or facial reaction, which
-  are driven by an independently classified emotion instead. The two
-  valence signals can diverge; both are logged, and that divergence is
-  intentional, not a bug.
-- **`schemas.py`** — `EvaluatorOutputSchema` (Pydantic) validates the
-  evaluator's JSON before it's trusted downstream (category/VA enum values,
-  `confidence` in [0,1], non-empty rationale). `Category`/`VALevel` are
-  hardcoded `Literal`s mirroring `config.py`'s category/VA lists —
-  `tests/test_schemas.py` checks the two don't drift apart.
 - **`guardrail.py`** (#5 No-Masking guardrail) — `check_rationale()` scans
-  the evaluator's own rationale text (not the candidate's answer) for
-  style-bias language from `config.NO_MASKING_FLAG_PATTERNS`. Deliberately
-  rule-based, not a second LLM call, so it stays fast and fully auditable.
+  text the Engine generates (the robot's lines, the classifier's trigger)
+  for style-bias language from `config.NO_MASKING_FLAG_PATTERNS`; a flagged
+  line falls back to a fixed one. Deliberately rule-based, not a second LLM
+  call, so it stays fast and fully auditable.
   `GuardrailResult.style_leakage_score` is derived (`len(matched_patterns)`),
   never set independently, so it can't drift out of sync with the match list.
-  `check_consistency(category, valence)` flags four suspicious pairs (e.g.
-  `BAD`+high valence) where the VA "reaction" looks like it might be a
-  disguised quality score — non-blocking on its own, it only escalates the
-  review-queue reason when something else already triggered a route there.
-- **`response_bank.py`** (#6) — `ResponseBank.get(valence, arousal)` returns
-  a random VA-matched robot reply from the 3x3 VA matrix
-  (`config.va_cells()`). Backed by `data/seeds/response_bank_seed.json`
-  (placeholder Hebrew data, 9 cells) — swap the seed file without touching
-  the module's API.
-- **`emotion_classifier.py`** — `classify_emotion(question, answer_text)`,
-  one LLM call, independent of `evaluator.py` (no shared prompt, no shared
-  code — sees only the question and answer text). Picks freely among all
-  7 of Ekman's core emotions (Anger, Contempt, Disgust, Fear, Happiness,
-  Sadness, Surprise) plus an intensity 1-3. `derive_valence()` and
-  `derive_arousal()` then turn that pick into a `(valence, arousal)` pair
-  for `response_bank.py`'s spoken reply — valence from a fixed
-  emotion→valence table, arousal from intensity — so the robot's face
-  (the classified emotion) and spoken reply (the derived-VA text) both
-  trace back to the same classification call and can never contradict
-  each other. This is "emotion-first": the reverse of the earlier
-  VA-first `emotion_bank.py` mechanism it replaces. See
+- **`emotion_classifier.py`** — `classify_emotion(question, answer_text,
+  recent_emotions)`, one LLM call that sees only the question and answer.
+  Picks one of `CORE_EMOTIONS` (Ekman's 7 plus EXCITED, BORED, SLEEPY) by
+  the interviewer appraisal table (`prompts/interviewer_appraisal_prompt.py`),
+  an intensity 2-3 and the `trigger` (what in the content caused it).
+  `derive_valence()` (fixed emotion→valence table, after Schneider et al.
+  2025) and `derive_arousal()` (from intensity) give the `(valence, arousal)`
+  recorded on the turn. The reaction line is written from the same emotion,
+  so face and speech can never contradict each other. See
   `docs/superpowers/specs/2026-08-16-emotion-first-classification-design.md`.
-- **`robot_bridge.py`** — `send_reaction(emotion, intensity, text)` POSTs
-  to `furhat-emotion-study`'s local HTTP bridge (a separate Kotlin repo,
-  `localhost:8765/react` by default) so the robot shows the matching face
-  while speaking the reply. Opt-in via `config.ROBOT_REACTION_ENABLED`
-  (default `False`); never raises — a disconnected/absent robot must never
-  break the evaluation pipeline for a candidate.
-- **`base44_client.py`** — the only file that talks to the Base44
-  experiment website's REST API (`list_records`, `get_record`,
-  `create_record`, `update_record`, `claim`). The website is frontend + DB
-  only and never calls the Engine; the Engine polls entities by `status`
-  and writes back. `claim()` is a compare-and-set (`update-many` filtered on
-  `{id, status}`, success iff `updated == 1`) so two Engine instances can't
-  process the same Turn. Unlike `robot_bridge.py`, it raises `Base44Error`
-  — the polling worker must know a write failed.
-- **`engine_worker.py`** — polling loop over the Base44 website, run by
+- **`supabase_client.py`** — the only file that talks to the lab website
+  (`list_records`, `get_record`, `create_record`, `update_record`, `claim`;
+  the Engine's code calls it as `db`). The website is frontend + DB only and
+  never calls the Engine; the Engine polls by `status` and writes back.
+  `claim()` is a compare-and-set on `{id, status}` so two Engine instances
+  can't process the same Turn. Unlike `furhat_client.py`, it raises
+  `LabDBError` / `RateLimited` — the polling worker must know a write failed.
+- **`engine_worker.py`** — polling loop over the lab website, run by
   hand on experiment days (`python -m engine.engine_worker`, Ctrl+C to stop).
   Heartbeat runs on its own thread (a `/listen` blocks the main loop).
   Live sessions go to `conversation_flow` (`run_live_session`: turns run
@@ -199,9 +147,9 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   (`current_turn`, `advance`): the robot runs small talk, asks questions,
   listens, reacts, asks the PE question and gives feedback itself. Design:
   `docs/superpowers/specs/2026-11-04-autonomous-robot-conversation-design.md`.
-- **`small_talk.py`**, **`acknowledgement.py`**, **`pe_feedback.py`** — the
-  robot's generated lines for the opening/closing, the acknowledgement
-  after an answer, and PE feedback (content-only reason). All go through
+- **`small_talk.py`**, **`acknowledgement.py`** — the robot's generated
+  lines for the opening/closing and the acknowledgement after an answer.
+  All go through
   `llm_line.py` (one shared LLM-line helper: call, clean, fall back to a
   fixed line). PE word lists and fallback lines await researcher review.
   Since 2026-11-17 the opening is the website's fixed script (Opening turns
@@ -213,9 +161,7 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   reaction: one LLM line (role "lines") from the classified emotion and the
   answer's content, in both speakers' grammatical gender. It never names
   the emotion (that would give away the PE answer) and never grades the
-  answer; otherwise a fixed per-emotion fallback. Replaced the placeholder
-  `response_bank.py` lines as the spoken reply (2026-11-14); valence/arousal
-  are still derived and recorded.
+  answer; otherwise a fixed per-emotion fallback.
 - **`listening_gestures.py`** + **`gesture_review_app.py`** — the robot's
   listening gestures (nods, head tilt, brow raise, slight smile) are
   generated offline by an LLM within an allowed range of "listening
@@ -250,18 +196,15 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   by the participant's and the robot's gender (`engine_worker.speech_context`).
 - **`worker_common.py`** — `WORKER_ID`, `log`, `now`, shared by the worker
   and the flow.
-- **`tests/fakes.py`** — `FakeBase44`, `FakeRobot`, `heard`: shared test
+- **`tests/fakes.py`** — `FakeLabDB`, `FakeRobot`, `heard`: shared test
   doubles (no network, no real robot).
-- **`model_registry.py`** — `sync_to_base44()` upserts `config.LLM_MODELS`
-  into the website's `LLMModel` entity at worker startup (active = the
-  provider's API key is present; never deletes, deactivates removed models).
-  `model_for_session(session)` returns the session's chosen model, falling
-  back to `MODEL_DEFAULT` (warn once) if it is inactive, unknown, or Base44
-  errors; `RateLimited` propagates. `engine_worker.py` runs each session's
+- **`model_registry.py`** — `model_for_session(session)` returns the
+  session's chosen model (the website owns the `LLMModel` list), falling
+  back to `MODEL_DEFAULT` (warn once) if it is inactive, unknown, or the
+  website errors; `RateLimited` propagates. `engine_worker.py` runs each session's
   turns inside `llm_client.model_override(...)`.
 - **`furhat_client.py`** — `listen()` and `set_persona(character, voice,
-  language)` talk to the interview-skill bridge; like `robot_bridge.py` they
-  never raise. `engine_worker.py` applies the Persona's `furhat_face` /
+  language)` talk to the interview-skill bridge; they never raise. `engine_worker.py` applies the Persona's `furhat_face` /
   `furhat_voice` once per Live session.
 - **`interview-skill`** (in the separate `furhat-emotion-study` repo, branch
   `interview-skill`) — the Furhat skill to load for experiments. Hosts the
@@ -269,57 +212,20 @@ persona answer -> evaluator -> schema guard (retry once on failure)
   `/health`) and shares an `emotion-library` module with `EmotionSkill`
   (calibration study only; no longer hosts the bridge). Build with
   `interview-skill/rebuild.sh`.
-- **`question_bank.py`** — loads the 30-question interview set
-  (`data/seeds/question_bank_seed.json`), organized into 5 sessions of 6 questions
-  each, increasing in difficulty.
-- **`review_queue.py`** (#7 HITL) — `enqueue()` writes to
-  `data/review_queue.jsonl` when an item is low-confidence
-  (`confidence < config.CONFIDENCE_ROUTE_THRESHOLD`) or guardrail-flagged.
-  This becomes the golden-set / Cohen's-kappa dataset once a human fills in
-  `human_label`.
-- **`graph.py`** — wires all of the above into a LangGraph `StateGraph`
-  (`ConversationState` TypedDict). Routing logic (`route_decision`,
-  `_route_after_evaluate`) lives here, not in the individual modules. After
-  `evaluate`, the output is checked against `EvaluatorOutputSchema`; on
-  failure the evaluator is called once more with `retry_hint` set, and if
-  that retry also fails validation the item is routed straight to the
-  review queue (`reason="schema_invalid"`) without ever reaching the
-  guardrail. Every run appends one record to `data/run_log.jsonl`
-  regardless of routing outcome, via the `finalize` node — this is the
-  cumulative dataset for later kappa/bias analysis.
-- **`run_demo.py`** — batch driver: every persona x every session-1
-  question through `graph.run_conversation()`, writing a per-batch JSONL +
-  summary to `results/` (separate from the cumulative `data/run_log.jsonl`).
-- **`ab_test.py`** — compares `EVALUATOR_SYSTEM_PROMPT_A` vs `_B`
-  (`prompts/evaluator_prompt.py`) by scoring the *same* generated answers
-  under both variants, then runs `scipy.stats.chi2_contingency` on the
-  (variant x category) `pandas.crosstab` to test whether prompt wording
-  shifts the category distribution.
 - **`llm_client.py`** — the only file that imports `openai` directly. Every
   other module calls `llm_client.call_llm()`; swapping providers/backends
   only ever touches this file.
-- **`config.py`** — central settings: model names, VA matrix helpers,
-  `CONFIDENCE_ROUTE_THRESHOLD`, file paths, and `NO_MASKING_FLAG_PATTERNS`.
-- **`prompts/`** — all prompt/persona text (`persona_prompts.py`,
-  `evaluator_prompt.py`). Prompts do not live inline in modules or in
-  `config.py`.
-
-**Data flow contract:** dataclasses (`SyntheticAnswer`, `Evaluation`,
-`GuardrailResult`) are produced by each module standalone, then converted to
-plain dicts as they enter `ConversationState` in `graph.py` — the graph
-nodes never pass dataclass instances between each other, only dicts.
+- **`config.py`** — central settings: models, `NO_MASKING_FLAG_PATTERNS`,
+  file paths, the robot bridge and Live-session settings.
+- **`prompts/`** — all prompt text (`prompts/README.md` indexes them).
+  Prompts do not live inline in modules or in `config.py`.
 
 **Methodology-locked content** (do not edit without flagging — see rules
-below): `config.NO_MASKING_FLAG_PATTERNS`, `PERSONAS`
-(`prompts/persona_prompts.py`), and `EVALUATOR_SYSTEM_PROMPT_A`/`_B`
-(`prompts/evaluator_prompt.py`). These encode thesis-methodology decisions,
-not implementation details.
+below): `config.NO_MASKING_FLAG_PATTERNS`. It encodes a thesis-methodology
+decision, not an implementation detail.
 
-See `docs/unified_architecture.md` for a design-level gap analysis against
-the broader academic pipeline this repo implements a slice of. The schema
-guard (Task 4 in that doc) is now implemented (`schemas.py` + `graph.py`);
-other analyzed gaps (e.g. category/VA consistency checks) are not — check
-the doc's status table before assuming something described there exists.
+`docs/unified_architecture.md` is a historical gap analysis of the removed
+evaluator pipeline; don't assume anything it describes exists.
 
 ## Rules for every session
 
@@ -329,11 +235,10 @@ the doc's status table before assuming something described there exists.
   only for real test passes.
 - **Never use 70B+ models.** Too slow, blocks the shared GPU.
 - **Never commit `.env` or hardcode `LAB_LLM_TOKEN`/`OPENAI_API_KEY`/
-  `BASE44_API_TOKEN`/`BASE44_APP_ID`** — `config.py` reads them with
+  `OPENROUTER_API_KEY`/`SUPABASE_KEY`/`ENGINE_PASSWORD`** — `config.py` reads them with
   `os.environ.get(..., "")`, default always empty.
-- **Don't modify `config.NO_MASKING_FLAG_PATTERNS`, `PERSONAS`, or
-  `EVALUATOR_SYSTEM_PROMPT_A`/`_B` without flagging it first** — these are
-  thesis-methodology decisions, not code decisions.
+- **Don't modify `config.NO_MASKING_FLAG_PATTERNS` without flagging it
+  first** — it is a thesis-methodology decision, not a code decision.
 - **Every design decision involves the researcher.** Before deciding any
   design question (what the robot says or shows, methodology, data,
   architecture), ask her one clear question with the options, what each
@@ -378,7 +283,7 @@ Report in this exact format — do not guess at the root cause, list options:
 
 Stop and report:
 - what ran successfully
-- what's in `data/run_log.jsonl` (row count, any errors)
+- the test suite result (passed / skipped / failed)
 - exact next step for next session
 
 ## Learning and Interview-Preparation Mode

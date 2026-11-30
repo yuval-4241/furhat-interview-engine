@@ -79,8 +79,8 @@ def _trace_record(turn, emotions, deltas=()):
 def setup():
     from engine import interviewer_state as ist
     base = dict(ist.load_config()["initial_emotions"])
-    happy = dict(base, warmth=0.6, enthusiasm=0.5)
-    records = [_trace_record(3, happy, [{"var": "warmth", "change": 0.1, "trigger": "admitted a mistake and fixed it",
+    happy = dict(base, trust=0.6)
+    records = [_trace_record(3, happy, [{"var": "trust", "change": 0.1, "trigger": "admitted a mistake and fixed it",
                                          "rule": "C.admitted_mistake", "lit": []}])]
     turns = [{"order": 3, "question_text": "ספרי על טעות", "target_emotion": "HAPPINESS",
               "emotion_trigger": "The candidate fixed the mistake the same day.", "robot_line": "יפה שתיקנת."}]
