@@ -37,3 +37,25 @@ def test_acknowledgement_is_generated_and_passes_guardrail(question, answer):
 @pytest.mark.parametrize("answer,expected", [("כמה מאושר", "Correct"), ("התלהבת", "Partial")])
 def test_pe_check_spec_examples(answer, expected):
     assert pe_check.grade_pe_answer("HAPPINESS", answer)["result"] == expected
+
+
+# --- Hard-situation questions (researcher decision 2026-12-12) ---
+from engine.emotion_classifier import classify_emotion, derive_valence  # noqa: E402
+
+CUSTOMER_Q = "תאר/י מצב שבו היית צריך/ה להתמודד עם לקוח קשה."
+CUSTOMER_A = ("היה לקוח שקילל בחנות, התנהג לא יפה ודיבר בצורה מגעילה לאנשים. החלטתי שאני לא נותנת "
+              "שירות לאדם שמתנהג כך, קראתי למנהלת ויחד התקשרנו למשטרה כדי להרחיק אותו מהחנות.")
+MISTAKE_Q = "האם טעית פעם? איך התמודדת עם זה?"
+MISTAKE_A = ("כן, ברור שטעיתי. בחברת הייטק הבטחתי ללקוח משהו שבסוף החברה לא סיפקה, והלקוח זכר את זה. "
+             "למדתי לא להבטיח כשאני לא בטוחה: קודם לבדוק אם אנחנו יכולים, ורק אז להבטיח.")
+BLAME_A = ("כן, אבל זו לא באמת הייתה טעות שלי. הצוות לא הכין את החומר, המנהל לא הסביר כלום, "
+           "ולכן הפרויקט נכשל. אני עשיתי הכל נכון.")
+
+
+def test_hard_situations_handled_well_get_no_contempt_or_fear():
+    for q, a in ((CUSTOMER_Q, CUSTOMER_A), (MISTAKE_Q, MISTAKE_A)):
+        assert classify_emotion(q, a)["emotion"] not in ("CONTEMPT", "FEAR")
+
+
+def test_blaming_only_others_still_gets_a_negative_face():
+    assert derive_valence(classify_emotion(MISTAKE_Q, BLAME_A)["emotion"]) == "low"

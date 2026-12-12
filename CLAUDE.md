@@ -72,7 +72,7 @@ To add an LLM model: see the ▶▶ ADD NEW LLM MODELS HERE ◀◀ block in
 (admin → models) with the same `engine_key`.
 
 ```bash
-# Run the automated test suite (379 passed, 5 skipped: conversation flow, engine
+# Run the automated test suite (388 passed, 7 skipped: conversation flow, engine
 # worker, emotion classifier, guardrail, PE check, debrief, reflection table,
 # interviewer layer, website clients, model registry, Furhat client, ...)
 pytest tests/ -v

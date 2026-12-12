@@ -700,3 +700,28 @@ the trace end to end after the simplification; then
 movements (needs the researcher's decisions: reproducibility vs. the
 calibrated library, No-Masking).
 
+### 2026-12-12 (afternoon) — Reactions to hard-situation questions
+
+Spec `docs/superpowers/specs/2026-12-12-hard-situation-reactions-design.md`, plan
+`docs/superpowers/plans/2026-12-12-hard-situation-reactions.md` (researcher-approved).
+Engine 388 passed / 7 skipped.
+
+- Why: in a Live session the robot reacted to a real difficult-customer story with
+  CONTEMPT 3 and to an honest mistake with FEAR 2, closing with a verdict.
+- Face classifier: a hard situation is the topic of the question, never by itself a
+  reason for a negative face; negative only for blaming others, hiding, doing nothing,
+  a fake difficulty. FEAR and CONTEMPT rows edited (researcher-approved).
+- A new follow-up "ומה למדת מזה?" when the question asks for a lesson and the answer
+  has none (appraisal field `lesson`), after action / result, once, no value change.
+- Reaction line: no comments on the candidate's word choice, no verdicts on the candidate.
+- Real-LLM check (GPT-5, researcher's OK): both stories no longer get CONTEMPT / FEAR;
+  an answer blaming only others still gets a negative face (one run, temperature 0.8).
+- Website panel (furhat-insight-lab, `EmotionProcess.jsx`): part 3 shows the 7 feelings
+  with their change in this answer (+ the first impression); part 4 removed; part 2 opens
+  with a row of felt-emotion chips and their reasons.
+- Worksheet `docs/question_guides.md`: what the interviewer checks per question (two
+  guides written by the researcher; the rest to refine).
+
+**RESUME FROM HERE:** a short Live session with the hard-situation questions (a mistake,
+a failure, a difficult customer) to see the lesson follow-up and the new reactions.
+
