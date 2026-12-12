@@ -195,3 +195,20 @@ def test_every_emotion_has_an_interviewer_appraisal_in_the_prompt():
         assert row in emotion_classifier._SYSTEM_PROMPT, emotion
     assert "independent of how good or bad" not in emotion_classifier._SYSTEM_PROMPT
     assert "Never from delivery" in emotion_classifier._SYSTEM_PROMPT
+
+
+def test_hard_situation_rule_is_in_the_classifier_prompt():
+    """Researcher decision 2026-12-12 (docs/superpowers/specs/2026-12-12-hard-situation-reactions-design.md)."""
+    from engine import emotion_classifier as ec
+    assert ec.HARD_SITUATION_RULE in ec._SYSTEM_PROMPT
+    for phrase in ("never, by itself, a reason for a negative emotion", "blaming others",
+                   "hiding or denying", "doing nothing", "describe someone else's behaviour"):
+        assert phrase in ec.HARD_SITUATION_RULE
+
+
+def test_fear_and_contempt_rows_no_longer_fire_on_the_hard_event_itself():
+    from prompts.interviewer_appraisal_prompt import APPRAISALS
+    assert "a serious mistake" not in APPRAISALS["FEAR"]
+    assert "hiding a mistake or doing nothing about it" in APPRAISALS["FEAR"]
+    assert "not describing someone else's bad behaviour" in APPRAISALS["CONTEMPT"]
+    assert "firm boundary with someone who behaved abusively" in APPRAISALS["CONTEMPT"]

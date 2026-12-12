@@ -56,6 +56,18 @@ INTENSITY_TO_AROUSAL = {1: "low", 2: "medium", 3: "high"}
 # implies neither a positive nor a negative read.
 _FALLBACK = {"emotion": "SURPRISE", "intensity": 2, "trigger": ""}
 
+# Researcher decision 2026-12-12 (docs/superpowers/specs/2026-12-12-hard-situation-reactions-design.md):
+# a question about a hard situation asks for it, so the situation alone never earns a negative face.
+HARD_SITUATION_RULE = (
+    "The question is often about a hard situation (a mistake, a failure, a difficult customer, a "
+    "conflict, pressure). The situation itself is the topic of the question and is never, by itself, "
+    "a reason for a negative emotion. React to what the candidate DID in the part the question asks "
+    "about: how they handled it, what they learned. A negative emotion fits only when the content "
+    "shows blaming others, hiding or denying the problem, doing nothing about it, or a fake difficulty "
+    "(\"I work too hard\"). Harsh words the candidate uses to describe someone else's behaviour are "
+    "not contempt on the candidate's part.\n\n"
+)
+
 # Researcher decision 2026-11-19: the emotion is a real interviewer's appraisal of
 # the answer's CONTENT (prompts/interviewer_appraisal_prompt.py, grounded in
 # docs/literature/interviewer_judgment.md) -- no longer "independent of how good
@@ -71,6 +83,7 @@ _SYSTEM_PROMPT = (
     "not a reason for HAPPINESS.\n\n"
     "Pick exactly one emotion, by what the answer's content shows:\n"
     + appraisal_table(CORE_EMOTIONS) + "\n"
+    + HARD_SITUATION_RULE +
     "Never from delivery: how long, fluent, confident, structured or polite "
     "the answer is, its tone or wording style.\n\n"
     "Use the whole range: if the message lists emotions already shown in "

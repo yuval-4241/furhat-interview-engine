@@ -12,7 +12,9 @@ content only.
 
 One table, used by both the classifier (which emotion) and the reaction line
 (how its second sentence expresses the appraisal), so they can't drift apart.
-Researcher review: these exact rows.
+Researcher review: these exact rows. FEAR and CONTEMPT edited 2026-12-12 (researcher decision,
+docs/superpowers/specs/2026-12-12-hard-situation-reactions-design.md): a mistake or someone else's bad
+behaviour is the topic of a hard-situation question, not a reason for these faces by itself.
 """
 
 APPRAISALS = {
@@ -24,12 +26,14 @@ APPRAISALS = {
                 "choice or achievement)",
     "FEAR": "a risk to the organization: a concern the candidate won't fit the company, won't get along "
             "with people (for example, preferring to work alone or avoiding teamwork) or won't manage the "
-            "task; ignoring safety or procedures, a serious mistake, reliability concerns",
+            "task; ignoring safety or procedures, hiding a mistake or doing nothing about it, reliability "
+            "concerns",
     "SADNESS": "loss, hardship, failure or a missed opportunity the interviewer empathises with",
     "ANGER": "a complete mismatch with the company's values, or personal views that clash with them; "
              "unfair or harmful behavior toward others or the work (blaming others, breaking commitments)",
     "CONTEMPT": "belittling or dismissing other people (looking down on colleagues, customers or others' "
-                "work) -- not merely preferring to work alone, which is FEAR",
+                "work) -- not merely preferring to work alone, which is FEAR; not describing someone else's "
+                "bad behaviour, and not setting a firm boundary with someone who behaved abusively",
     "DISGUST": "an ethical violation (dishonesty, cheating, mistreating people)",
     "BORED": "generic content with no concrete example -- nothing to assess",
     "SLEEPY": "content unrelated to the question or the job",
