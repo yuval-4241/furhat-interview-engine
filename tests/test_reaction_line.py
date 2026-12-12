@@ -103,3 +103,14 @@ def test_sentence_two_is_softened_not_a_verdict():
     """2026-11-19 (researcher): a clear impression, but an interviewer's hesitation, not a verdict."""
     from prompts.reaction_line_prompt import REACTION_LINE_SYSTEM_PROMPT as p
     assert "no absolute verdicts" in p
+
+
+def test_prompt_forbids_word_choice_comments_and_verdicts_on_the_candidate():
+    """Researcher decision 2026-12-12: a live line said "בחרת לתאר לקוח בצורה כזו" and
+    "זה בהחלט משהו שאצטרך לקחת בחשבון"."""
+    from prompts.reaction_line_prompt import REACTION_LINE_SYSTEM_PROMPT as p
+    assert "words or phrasing they chose" in p
+    assert "never a verdict on the candidate" in p
+    for example in ("the way you described", "raises a question mark for me",
+                    "something I'll have to take into account"):
+        assert example in p
