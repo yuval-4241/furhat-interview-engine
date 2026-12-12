@@ -10,6 +10,9 @@ Run from the repo root with `python -m scripts.<name>`.
 | `voice_server.py` | The robot's local voice: BlueTTS on port 8767, told who speaks and who listens (Hebrew gender). Runs in BlueTTS's own env, not the venv |
 | `voice_server.sh` | Starts `voice_server.py` in the background unless it's running (the `engine` shortcut calls it) |
 
+The voice server keeps running after Ctrl+C and after the terminal closes. After a change to
+`voice_server.py`, stop it (`pkill -f scripts/voice_server.py`) so the next `engine` starts the new one.
+
 **BlueTTS install (once per Mac, Apple Silicon):**
 
 ```bash
