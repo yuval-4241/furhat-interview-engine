@@ -69,10 +69,11 @@ def _clamp(x: float) -> float:
     return max(0.0, min(1.0, x))
 
 
-def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict) -> TurnResult:
+def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict, behavioural: bool = True) -> TurnResult:
     """Apply the rules to one candidate answer. probes_asked: the follow-up kinds already asked
     on this question (each kind at most once; at most max_probes_per_question in all). Each
-    change is added and the value kept between 0 and 1."""
+    change is added and the value kept between 0 and 1. behavioural: a PBDI question -- only then
+    is missing content asked about (researcher decision 2026-12-12)."""
     st = copy.deepcopy(prev)
     st.answers_seen += 1
     proposed = []  # (var, change, trigger, rule)
@@ -94,21 +95,22 @@ def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict) -> 
     # Missing content -> a probe (decision C1). Researcher decision 2026-11-29: every answer
     # type is treated the same -- the type itself changes no value (no story bonus, no extra
     # self-description penalty), and a missing action / result is only asked about.
-    if form in ("story", "pseudo_story"):
-        if not sar.get("action"):
-            probe = "action" if can_probe("action") else None  # [LIT: bangerter2014, brosy2020]
-        elif not sar.get("result"):
-            probe = "result" if can_probe("result") else None
-    elif not a.get("concrete_example"):
-        if can_probe("example"):
-            probe = "example"  # one probe before any penalty [LIT: brosy2020]
-        else:
-            add_rule("no_example_after_probes", "no concrete example after the follow-up")
+    if behavioural:  # follow-ups only on behavioural (PBDI) questions
+        if form in ("story", "pseudo_story"):
+            if not sar.get("action"):
+                probe = "action" if can_probe("action") else None  # [LIT: bangerter2014, brosy2020]
+            elif not sar.get("result"):
+                probe = "result" if can_probe("result") else None
+        elif not a.get("concrete_example"):
+            if can_probe("example"):
+                probe = "example"  # one probe before any penalty [LIT: brosy2020]
+            else:
+                add_rule("no_example_after_probes", "no concrete example after the follow-up")
 
-    # The question asks for a lesson and the answer has none -> ask for it, once, after the action /
-    # result follow-ups; it changes no value [LIT: brosy2020; researcher decision 2026-12-12].
-    if probe is None and a.get("lesson") is False and can_probe("lesson"):
-        probe = "lesson"
+        # The question asks for a lesson and the answer has none -> ask for it, once, after the action /
+        # result follow-ups; it changes no value [LIT: brosy2020; researcher decision 2026-12-12].
+        if probe is None and a.get("lesson") is False and can_probe("lesson"):
+            probe = "lesson"
 
     if a.get("off_topic"):
         add_rule("off_topic", "content unrelated to the question or the job")

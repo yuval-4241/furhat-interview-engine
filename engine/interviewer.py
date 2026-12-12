@@ -67,7 +67,7 @@ def probe_line(kind: str, session: dict) -> str:
 
 
 def process_answer(session: dict, turn: dict, question: str, conversation: list, probes_asked: list,
-                   cfg: dict = None, appraise=None) -> dict:
+                   cfg: dict = None, appraise=None, behavioural: bool = True) -> dict:
     """One candidate answer on a Main question. conversation: the question's exchange so far
     (robot question, answers, probes; the last line is the new answer). Returns the trace record;
     record["probe_text"] is the follow-up to ask, or "" to move on."""
@@ -84,7 +84,7 @@ def process_answer(session: dict, turn: dict, question: str, conversation: list,
                          for l in conversation if l.get("text"))
     ap = (appraise or appraisal_mod.appraise)(question, exchange, cfg)
     label = turn.get("order") if not probes_asked else f"{turn.get('order')}.{len(probes_asked)}"
-    res = ist.update(prev, ap, probes_asked, cfg)
+    res = ist.update(prev, ap, probes_asked, cfg, behavioural)
     now = res.state
     probe_text = probe_line(res.probe, session) if res.probe else ""
     record = {

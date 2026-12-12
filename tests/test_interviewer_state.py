@@ -227,3 +227,15 @@ def test_the_lesson_probe_respects_once_and_the_limit(cfg):
     start = ist.InterviewerState.initial(cfg)
     assert ist.update(start, _ap(lesson=False), ["lesson"], cfg).probe is None
     assert ist.update(start, _ap(lesson=False), ["action", "result", "example"], cfg).probe is None
+
+
+def test_a_non_behavioural_question_gets_no_follow_up_and_no_missing_content_penalty(cfg):
+    """Researcher decision 2026-12-12: follow-ups only on behavioural (PBDI) questions. "Tell me
+    about yourself" without an example got "tell me about one specific time" -- out of place."""
+    start = ist.InterviewerState.initial(cfg)
+    no_example = _ap(response_form="self_description", concrete_example=False, lesson=False, specific_details=True)
+    res = ist.update(start, no_example, ["example"], cfg, behavioural=False)
+    assert res.probe is None
+    assert "no_example_after_probes" not in rules([res])
+    assert "specific_details" in rules([res])  # the interviewer still thinks about the content
+    assert ist.update(start, no_example, [], cfg, behavioural=True).probe == "example"

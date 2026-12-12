@@ -592,7 +592,8 @@ def _think(turn, session, convo):
     asked = [line["probe"] for line in convo if line.get("probe")]
     try:
         with timed(f"Turn {turn.get('order')}: appraisal + rules"):
-            record = interviewer.process_answer(session, turn, turn.get("question_text", ""), convo, asked)
+            record = interviewer.process_answer(session, turn, turn.get("question_text", ""), convo, asked,
+                                                behavioural=turn.get("category") == PBDI_CATEGORY)
     except Exception as e:
         log(f"Turn {turn.get('order')}: interviewer layer skipped: {type(e).__name__}: {e}")
         return None

@@ -713,28 +713,25 @@ def test_small_talk_greetings_get_no_thoughts(fake, monkeypatch, greeting):
     assert fake.get("Turn", t["id"])["status"] == "done"
 
 
-def test_an_opening_answer_missing_content_gets_a_probe_then_small_talk(fake, monkeypatch):
+def test_an_opening_answer_is_thought_about_but_gets_no_follow_up(fake, monkeypatch):
+    """Researcher decision 2026-12-12: follow-ups only on behavioural (PBDI) questions; the opening
+    ("tell me about yourself") is thought about but never probed."""
     s = live_session(fake)
     (t,) = scripted_openings(fake, s, texts=(SCRIPT_2,))
-    probes = iter([{"probe_text": "תוכל לספר לי על פעם אחת ספציפית?", "probe": "example"}, {"probe_text": ""}])
-    asked_seen = []
+    kwargs = []
     monkeypatch.setattr(flow.interviewer, "process_answer",
-                        lambda session, turn, question, convo, asked, **k: asked_seen.append(list(asked))
-                        or next(probes))
+                        lambda session, turn, question, convo, asked, **k: kwargs.append(k) or {"probe_text": ""})
     follow_ups = []
     monkeypatch.setattr(flow.small_talk, "follow_up", lambda *a, **k: follow_ups.append(1) or None)
-    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("אני אחראית"), heard("פעם סיימתי פרויקט לבד")]))
-    for _ in range(6):
+    robot = use_robot(monkeypatch, FakeRobot(heard=[heard("אני אחראית")]))
+    for _ in range(4):
         if fake.get("Turn", t["id"])["status"] == "done":
             break
         run(fake, s, t)
-    saved = fake.get("Turn", t["id"])
-    assert robot.said() == [SCRIPT_2_SAID, "תוכל לספר לי על פעם אחת ספציפית?"]
-    assert asked_seen == [[], ["example"]]
-    assert follow_ups == [1]  # back to the opening's small talk after the probe
-    assert saved["status"] == "done"
-    assert [line.get("probe") for line in saved["small_talk_log"]] == [None, None, "example", None]
-
+    assert kwargs and all(k.get("behavioural") is False for k in kwargs)
+    assert robot.said() == [SCRIPT_2_SAID]
+    assert follow_ups == [1]
+    assert fake.get("Turn", t["id"])["status"] == "done"
 
 def test_closing_and_generated_opening_answers_get_no_thoughts(fake, monkeypatch):
     s = live_session(fake)
@@ -1047,17 +1044,19 @@ def test_a_bridge_without_a_full_stop_still_ends_its_sentence(fake, monkeypatch)
 # ── Interviewer emotion layer: follow-up probes on Main questions (2026-11-19) ──
 def test_a_main_answer_missing_content_gets_a_probe_then_moves_on_with_the_full_answer(fake, monkeypatch):
     s = live_session(fake)
-    t = fake.add("Turn", session=s["id"], order=4, phase="Main", status="listening", question_text="ספר/י על תקלה")
+    t = fake.add("Turn", session=s["id"], order=4, phase="Main", status="listening", question_text="ספר/י על תקלה",
+                 category="Work style")
     probes = iter([{"probe_text": "ומה את עשית שם, בעצמך?", "probe": "action"}, {"probe_text": ""}])
-    seen = []
+    seen, kwargs = [], []
     monkeypatch.setattr(flow.interviewer, "process_answer",
                         lambda session, turn, question, convo, asked, **k: seen.append((list(asked), convo[-1]["text"]))
-                        or next(probes))
+                        or kwargs.append(k) or next(probes))
     robot = use_robot(monkeypatch, FakeRobot(heard=[heard("הייתה השבתה"), heard("הפעלתי מחדש את השרת")]))
     run(fake, s, t)
     saved = fake.get("Turn", t["id"])
     assert robot.said() == ["ומה את עשית שם, בעצמך?", ACK["line"]]
     assert seen == [([], "הייתה השבתה"), (["action"], "הפעלתי מחדש את השרת")]
+    assert all(k.get("behavioural") is False for k in kwargs)  # a Work style question: the flag is passed
     assert saved["participant_answer"] == "הייתה השבתה הפעלתי מחדש את השרת"
     assert saved["status"] == "done"
     assert [line.get("probe") for line in saved["small_talk_log"]] == [None, None, "action", None]
