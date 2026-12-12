@@ -72,7 +72,7 @@ To add an LLM model: see the ▶▶ ADD NEW LLM MODELS HERE ◀◀ block in
 (admin → models) with the same `engine_key`.
 
 ```bash
-# Run the automated test suite (384 passed, 5 skipped: conversation flow, engine
+# Run the automated test suite (379 passed, 5 skipped: conversation flow, engine
 # worker, emotion classifier, guardrail, PE check, debrief, reflection table,
 # interviewer layer, website clients, model registry, Furhat client, ...)
 pytest tests/ -v
@@ -106,6 +106,16 @@ participant's answer
 last turn: Debrief (the friend) -> extract_moments -> reflection table
 ```
 
+- **`interviewer.py`** + **`interviewer_state.py`** (the interviewer layer,
+  `config/emotion.yaml`) — per answer: an LLM content appraisal
+  (`appraisal.py`) → 7 plain-named rules over 3 meters (first impression,
+  values fit `po_fit`, trust) and 5 emotions → a follow-up probe for missing
+  content and a private note (`expression.py`), written to
+  `logs/<session>/emotion_trace.jsonl`. Only the probes reach the
+  participant; the rest is logged (perspective conversation, reflection
+  table). Simplified 2026-12-11/12 (personas, hire decision, job fit and more
+  removed; see the top note of `docs/emotion_layer_plan.md`). Older traces
+  are upgraded in one place, `interviewer.read_trace`.
 - **`guardrail.py`** (#5 No-Masking guardrail) — `check_rationale()` scans
   text the Engine generates (the robot's lines, the classifier's trigger)
   for style-bias language from `config.NO_MASKING_FLAG_PATTERNS`; a flagged

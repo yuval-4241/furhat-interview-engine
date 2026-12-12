@@ -644,3 +644,59 @@ edge cases to read to the robot).
 **RESUME FROM HERE:** load the rebuilt skill, restart the Engine, and run the
 test scripts (start with #33 lips, #24 skip while speaking, #2 probes) on a
 Short session with Noa; then `python -m scripts.perspective <session_id>`.
+
+---
+
+## 2026-12-11/12 — Paper review, a much simpler interviewer layer
+
+Branch `session-2026-11-19` (not merged, not pushed): Engine `4bedc11`.
+Engine 379 passed / 5 skipped.
+
+**Paper review (the "Scientific basis" page)**
+- Rejected by the researcher (may not be cited): Judge & Bretz 1992, Moy 2006,
+  Bangerter 2023, Frieder 2016, Graves & Karren 1992, Papalia 2024, Wilhelmy
+  2016. Marked in `docs/literature/interviewer_emotion_layer.md`.
+- Key papers (★): Tseng 2014, Banse & Scherer 1996, Karaturhan 2024, Meyer
+  2025, Rosenthal-von der Pütten 2025 (the last one newly recorded in
+  `reflective_listening_mi.md`).
+- The page shows a "Rejected" status and what is current; part titles kept so
+  the review marks stay attached.
+
+**Interviewer layer simplified (researcher decisions)**
+- 12-11: personas, confidence and the hire decision; signaling modes and
+  sell_role; effective_interviewer; perspective §6 (decision timing).
+- 12-12: job fit (`pj_fit`), competence and the skills check; the emotions
+  interest, confusion, trust, enthusiasm, aversion, disdain; the first
+  impression's weight; the per-turn cap; the tone check; the rules
+  ethics_violated, belittles_others, interest_in_company (never fired in the
+  25 logged answers); perspective §6 (biases). Rule names lost their A/C/D
+  letters. The 5 company values stay (fairness, achievement now [DESIGN]).
+- Left: 3 meters, 5 emotions, 7 rules, probes, note, perspective conversation
+  (6 sections). The robot says and shows the same; the internal mapping
+  (logged only) now reaches 7 of the 10 faces (not SURPRISE, DISGUST,
+  CONTEMPT).
+- Cleanup (4 review agents): old traces upgraded in one place
+  (`interviewer.read_trace`), `face_mapping` is the only list of felt values,
+  one `state_from()`, shared test helper `tests/fakes.trace_record`.
+
+**Thesis notes written**
+- Future direction: `תזה/כיוונים עתידיים/סגנונות-מראיין-ותזמון-החלטה-Papalia.md`
+  (kept by the researcher although Papalia was rejected).
+- Summary of three key papers for the advisor (Karaturhan, Meyer,
+  Rosenthal-von der Pütten): a Claude doc.
+
+**Direction from the researcher:** keep the architecture as simple as
+possible — an LLM will soon choose the robot's face movements (Expressive
+Furhat style) instead of the fixed calibrated faces.
+
+**Not committed (older, not from this session):** `docs/README.md`,
+`docs/tasks/future_ideas.md`, `docs/literature/paper_findings.md`,
+`data/emotion_lexicon.json`, the workspace file. `pyflakes` was installed into
+the venv for a lint check (not in requirements.txt).
+
+**RESUME FROM HERE:** a short Live session on the robot to check the probes and
+the trace end to end after the simplification; then
+`python -m scripts.perspective <session_id>`. Then: design the LLM-chosen face
+movements (needs the researcher's decisions: reproducibility vs. the
+calibrated library, No-Masking).
+
