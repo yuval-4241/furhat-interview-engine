@@ -77,7 +77,7 @@ def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict) -> 
     st.answers_seen += 1
     proposed = []  # (var, change, trigger, rule)
 
-    def fire(rule, trigger, scale=1.0):
+    def add_rule(rule, trigger, scale=1.0):
         for var, change in cfg["deltas"][rule].items():
             proposed.append((var, change * scale, trigger, rule))
 
@@ -103,24 +103,24 @@ def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict) -> 
         if can_probe("example"):
             probe = "example"  # one probe before any penalty [LIT: brosy2020]
         else:
-            fire("no_example_after_probes", "no concrete example after the follow-up")
+            add_rule("no_example_after_probes", "no concrete example after the follow-up")
 
     if a.get("off_topic"):
-        fire("off_topic", "content unrelated to the question or the job")
+        add_rule("off_topic", "content unrelated to the question or the job")
 
     # Trust: is the answer believable?
     if a.get("specific_details"):
-        fire("specific_details", "specific details: " + paraphrase)
+        add_rule("specific_details", "specific details: " + paraphrase)
     if a.get("admitted_mistake"):
-        fire("admitted_mistake", "admitted a mistake: " + paraphrase)
+        add_rule("admitted_mistake", "admitted a mistake: " + paraphrase)
     if a.get("vague_all_success"):
-        fire("vague_all_success", "vague, only-success account")
+        add_rule("vague_all_success", "vague, only-success account")
 
     # Values: fit to the company's values (po_fit)
     for v in a.get("values") or []:
         if v.get("value") in cfg["company_values"]:
             rule = "value_shown" if v.get("direction") == "shown" else "value_violated"  # violated -> ANGER
-            fire(rule, f"{v['value']}: {v.get('evidence', '')}")
+            add_rule(rule, f"{v['value']}: {v.get('evidence', '')}")
 
     deltas = []
     for var, change, trigger, rule in proposed:
