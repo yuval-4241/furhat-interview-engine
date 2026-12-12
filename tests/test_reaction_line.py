@@ -114,3 +114,11 @@ def test_prompt_forbids_word_choice_comments_and_verdicts_on_the_candidate():
     for example in ("the way you described", "raises a question mark for me",
                     "something I'll have to take into account"):
         assert example in p
+
+
+def test_the_risk_example_shows_interest_not_a_verdict():
+    """Final review 2026-12-12: the old risk example ("זה משהו שהייתי צריך לחשוב עליו") was almost the
+    forbidden verdict; the researcher chose a new one."""
+    from prompts.reaction_line_prompt import REACTION_LINE_SYSTEM_PROMPT as p
+    assert "זה משהו שהייתי צריך לחשוב עליו" not in p
+    assert "זה החלק שהייתי רוצה להבין יותר" in p
