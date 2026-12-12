@@ -198,3 +198,32 @@ def test_a_negative_emotion_wins_the_face_over_rising_trust(cfg):
     assert ist.face_emotion(start, end, cfg) == "ANGER"
 
 
+
+
+# --- The lesson follow-up (researcher decision 2026-12-12) ---
+
+def test_a_missing_lesson_gets_one_lesson_probe_that_changes_nothing(cfg):
+    start = ist.InterviewerState.initial(cfg)
+    res = ist.update(start, _ap(lesson=False), [], cfg)
+    assert res.probe == "lesson"
+    assert all(d["rule"] == "initial_impression" for d in res.deltas)  # the lesson itself moves nothing
+
+
+def test_the_lesson_probe_comes_after_action_and_result(cfg):
+    start = ist.InterviewerState.initial(cfg)
+    no_action = _ap(lesson=False, sar={"situation": True, "action": False, "result": True})
+    assert ist.update(start, no_action, [], cfg).probe == "action"
+    assert ist.update(start, no_action, ["action"], cfg).probe == "lesson"
+
+
+def test_no_lesson_probe_when_the_question_does_not_ask_or_it_was_said(cfg):
+    start = ist.InterviewerState.initial(cfg)
+    for lesson in (None, True):
+        assert ist.update(start, _ap(lesson=lesson), [], cfg).probe is None
+    assert ist.update(start, _ap(), [], cfg).probe is None  # no key at all
+
+
+def test_the_lesson_probe_respects_once_and_the_limit(cfg):
+    start = ist.InterviewerState.initial(cfg)
+    assert ist.update(start, _ap(lesson=False), ["lesson"], cfg).probe is None
+    assert ist.update(start, _ap(lesson=False), ["action", "result", "example"], cfg).probe is None

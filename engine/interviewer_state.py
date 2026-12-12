@@ -105,6 +105,11 @@ def update(prev: InterviewerState, appraisal: dict, probes_asked, cfg: dict) -> 
         else:
             add_rule("no_example_after_probes", "no concrete example after the follow-up")
 
+    # The question asks for a lesson and the answer has none -> ask for it, once, after the action /
+    # result follow-ups; it changes no value [LIT: brosy2020; researcher decision 2026-12-12].
+    if probe is None and a.get("lesson") is False and can_probe("lesson"):
+        probe = "lesson"
+
     if a.get("off_topic"):
         add_rule("off_topic", "content unrelated to the question or the job")
 

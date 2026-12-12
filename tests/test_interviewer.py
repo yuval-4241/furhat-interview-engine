@@ -81,3 +81,15 @@ def test_the_appraisal_uses_its_own_fast_model_role(monkeypatch):
     monkeypatch.setattr(appraisal.llm_client, "call_llm", lambda **k: seen.update(k) or "{}")
     appraisal.appraise("q", "Candidate: a", ist.load_config())
     assert seen["role"] == "appraisal"
+
+
+def test_lesson_is_kept_only_as_a_real_boolean():
+    from engine import appraisal
+    cfg = ist.load_config()
+    for raw, kept in ((True, True), (False, False), (None, None), ("false", None), ("null", None)):
+        assert appraisal._normalise({"lesson": raw}, cfg)["lesson"] is kept
+    assert appraisal.empty()["lesson"] is None
+
+
+def test_the_lesson_probe_line():
+    assert interviewer.probe_line("lesson", SESSION) == "ומה למדת מזה?"

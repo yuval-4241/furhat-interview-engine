@@ -18,7 +18,7 @@ def empty(paraphrase: str = "") -> dict:
     return {"paraphrase": paraphrase, "response_form": "", "sar": {"situation": False, "action": False, "result": False},
             "concrete_example": True,  # no evidence must not trigger a probe or a penalty
             "specific_details": False, "admitted_mistake": False, "vague_all_success": False,
-            "off_topic": False, "values": []}
+            "off_topic": False, "values": [], "lesson": None}
 
 
 def system_prompt(cfg: dict) -> str:
@@ -34,6 +34,8 @@ def _normalise(data: dict, cfg: dict) -> dict:
     out["sar"] = {k: bool(sar.get(k)) for k in ("situation", "action", "result")}
     for k in ("concrete_example", "specific_details", "admitted_mistake", "vague_all_success", "off_topic"):
         out[k] = bool(data.get(k))
+    # true / false only when the question asks for a lesson; anything else (null, "false") = not reported
+    out["lesson"] = data.get("lesson") if isinstance(data.get("lesson"), bool) else None
     out["values"] = [v for v in data.get("values") or [] if isinstance(v, dict) and v.get("value") in cfg["company_values"]
                      and v.get("direction") in ("shown", "violated")]
     return out

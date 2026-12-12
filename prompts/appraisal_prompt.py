@@ -15,6 +15,7 @@ Report:
 - paraphrase: 1-2 short lines, what the candidate said (in English).
 - response_form [LIT: bangerter2014]: "story" (a specific past event they took part in), "pseudo_story" (a typical or hypothetical sequence of events), "exemplification" (a short concrete example without a story), "value_opinion" (what they believe or value), "self_description" (general traits, no example).
 - sar [LIT: bangerter2014]: for a story or pseudo_story, did the content say the situation, what THEY did (action), and how it ended (result)? Booleans. For other forms, all false.
+- lesson [DESIGN, researcher decision 2026-12-12]: only when the QUESTION asks what they learned or what they would do differently (for example "מה למדת", "מה היית עושה אחרת"): true if the CONTENT says it, false if not. null when the question doesn't ask for it.
 - concrete_example: true if the answer contains at least one concrete example or event.
 - specific_details [LIT: roulin2014]: true if it contains specific, checkable details (names of tasks, numbers, steps).
 - admitted_mistake [LIT: roulin2014]: true if the candidate openly admits a mistake or failure.
@@ -23,7 +24,7 @@ Report:
 {company_values}
 - off_topic [DESIGN]: true if the content is unrelated to the question and to the job.
 
-Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), concrete_example, specific_details, admitted_mistake, vague_all_success, off_topic, values (list)."""
+Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), lesson, concrete_example, specific_details, admitted_mistake, vague_all_success, off_topic, values (list)."""
 
 
 # Follow-up probes for missing CONTENT [LIT: brosy2020: probing increases
@@ -34,11 +35,13 @@ PROBES = {
         "action": "ומה את/ה עשית שם, בעצמך?",
         "result": "ואיך זה נגמר בסוף?",
         "example": "תוכל/י לספר לי על פעם אחת ספציפית שזה קרה?",
+        "lesson": "ומה למדת מזה?",
     },
     "en": {
         "action": "And what did you do there yourself?",
         "result": "And how did it end?",
         "example": "Could you tell me about one specific time that happened?",
+        "lesson": "And what did you learn from it?",
     },
 }
 
