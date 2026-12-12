@@ -164,7 +164,12 @@ VOICE_GENDERS = {"AvriNeural": "male", "HilaNeural": "female", "Hila:DragonLates
                  **{f"gemini-{v}": "male" for v in (
                      "Achird", "Algenib", "Algieba", "Alnilam", "Charon", "Enceladus", "Fenrir", "Iapetus",
                      "Orus", "Puck", "Rasalgethi", "Sadachbia", "Sadaltager", "Schedar", "Umbriel",
-                     "Zubenelgenubi")}}
+                     "Zubenelgenubi")},
+                 # BlueTTS voices (2026-12-12), local, synthesized by the interview skill.
+                 **{f"blue-{v}": "female" for v in (
+                     "maya", "noa", "lily", "tamar", "shira", "yael", "emma", "sara")},
+                 **{f"blue-{v}": "male" for v in (
+                     "adam", "daniel", "david", "jonathan", "ethan", "michael", "ariel")}}
 
 # ── Lab website (Supabase) ──────────────────────────────────────────────────
 # The website never calls the Engine; the Engine polls it and writes back,

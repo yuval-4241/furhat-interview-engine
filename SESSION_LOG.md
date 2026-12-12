@@ -725,3 +725,28 @@ Engine 388 passed / 7 skipped.
 **RESUME FROM HERE:** a short Live session with the hard-situation questions (a mistake,
 a failure, a difficult customer) to see the lesson follow-up and the new reactions.
 
+
+### 2026-12-12 (evening) — The robot's voice is local: BlueTTS
+
+Spec `docs/superpowers/specs/2026-12-12-local-bluetts-voice-design.md` (incl. the
+option-D revision), plan `docs/superpowers/plans/2026-12-12-local-bluetts-voice.md`.
+Engine 399 passed / 7 skipped; skill 23 tests.
+
+- Why: Gemini TTS ran out of quota mid-interview (Tier 1: 10 a minute, 100 a day), so
+  the robot fell back to its own voice.
+- BlueTTS (BlueV3, MIT; voices CC BY 4.0) installed in `~/Documents/GitHub/BlueTTS`
+  (outside the repo, 2.1 GB). ~0.5 s a sentence on this Mac, no network.
+- Listening check: BlueTTS's own server read every gender-ambiguous word as masculine
+  (למדת → lamadta to a woman). Its Hebrew G2P (RenikudPlus) can be told the speaker's
+  and listener's gender, so `scripts/voice_server.py` (our ~100-line server) passes both
+  per sentence — checked on 8 lines: shlomech, matsat, lamadt, shelach to a woman.
+  Researcher chose this (option D) over Gemini for women / masculine forms / rewording.
+- Skill: voices `blue-<name>` go to the voice server; the cache key has both genders.
+  Commits in furhat-emotion-study: 898085d (the pending Gemini lite change), adbd91e,
+  f9a48dd. Engine: `VOICE_GENDERS` has the 15 `blue-` voices; the `engine` shortcut
+  starts the voice server (`scripts/voice_server.sh`).
+- Paper recorded (literature_review.xlsx, row 8): Kolani et al. 2026, Phonikud.
+
+**RESUME FROM HERE:** the researcher's first Live session with `blue-david`: load the
+rebuilt skill, set the persona voice to `blue-david`, open a new terminal, `engine`.
+Listen for the gender forms to a female participant, and the lips.

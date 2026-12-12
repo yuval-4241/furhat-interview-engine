@@ -54,10 +54,13 @@ export LAB_LLM_TOKEN="your_token"        # or set LLM_PROVIDER=openai + OPENAI_A
 set -a; source .env; set +a
 
 # Run the Engine worker (shortcut: type `engine` — an alias in ~/.zshrc that
-# runs this in a subshell, so the .env keys don't stay in the terminal)
-(cd ~/Documents/GitHub/conversation_engine && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)
+# runs this in a subshell, so the .env keys don't stay in the terminal). It
+# first starts the robot's local voice (scripts/voice_server.sh: BlueTTS on
+# port 8767, in the background, skipped if already running; stop it with
+# `pkill -f scripts/voice_server.py`)
+(cd ~/Documents/GitHub/conversation_engine && scripts/voice_server.sh && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)
 # To recreate the shortcut on a new machine, add to ~/.zshrc:
-# alias engine='(cd ~/Documents/GitHub/conversation_engine && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)'
+# alias engine='(cd ~/Documents/GitHub/conversation_engine && scripts/voice_server.sh && source venv/bin/activate && set -a && source .env && set +a && python -m engine.engine_worker)'
 
 # Read-only check that the website connection works
 python -c "from connectors import supabase_client as db; print(db.list_records('EngineHeartbeat'))"
@@ -72,7 +75,7 @@ To add an LLM model: see the ▶▶ ADD NEW LLM MODELS HERE ◀◀ block in
 (admin → models) with the same `engine_key`.
 
 ```bash
-# Run the automated test suite (388 passed, 7 skipped: conversation flow, engine
+# Run the automated test suite (399 passed, 7 skipped: conversation flow, engine
 # worker, emotion classifier, guardrail, PE check, debrief, reflection table,
 # interviewer layer, website clients, model registry, Furhat client, ...)
 pytest tests/ -v
