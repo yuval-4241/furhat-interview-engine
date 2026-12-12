@@ -15,7 +15,6 @@ def fake(monkeypatch):
     monkeypatch.setattr(engine_worker, "_robot_was_connected", False)
     monkeypatch.setattr(engine_worker, "_speech_context", {})
     monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
-    monkeypatch.setattr(engine_worker.conversation_flow.interviewer, "check_reply", lambda *a, **k: True)
     monkeypatch.setattr(engine_worker.emotion_classifier, "classify_emotion",
                         lambda *a, **k: {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
     # no real /prepare request to a robot from tests (a test that checks it patches it again)

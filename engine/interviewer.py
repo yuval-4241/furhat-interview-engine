@@ -1,7 +1,7 @@
 """
 interviewer.py -- the interviewer emotion layer for one candidate answer
 (docs/emotion_layer_plan.md): appraisal -> rules -> expression -> note -> one
-JSON record in logs/<session_id>/emotion_trace.jsonl (spec section 6).
+JSON record in logs/<session_id>/emotion_trace.jsonl.
 
 The state is rebuilt from the trace file, so a restarted worker continues
 where it was; a record is keyed by (turn id, answer index), so a Retry never
@@ -9,6 +9,7 @@ writes the same answer twice.
 """
 
 import json
+import re
 from pathlib import Path
 
 from engine import appraisal as appraisal_mod
@@ -24,20 +25,39 @@ def trace_path(session_id: str) -> Path:
     return LOG_DIR / str(session_id) / "emotion_trace.jsonl"
 
 
+# Fields that traces written before 2026-12-12 hold and today's code no longer uses.
+_OLD_FIELDS = ("persona", "decided_at", "decision", "score", "expression", "consistency_ok")
+
+
+def _upgrade(rec: dict) -> dict:
+    """An older record in today's shape: the removed fields and variables dropped, and the rule
+    names without their old letter ("C.specific_details" -> "specific_details")."""
+    rec = {k: v for k, v in rec.items() if k not in _OLD_FIELDS}
+    rec["state"] = {k: v for k, v in rec["state"].items() if k in ist.STATE_VARS}
+    rec["emotions"] = {k: v for k, v in rec.get("emotions", {}).items() if k in ist.EMOTIONS}
+    for d in rec.get("deltas") or []:
+        if re.match(r"^[ABCD]\.", d.get("rule", "")):
+            d["rule"] = d["rule"][2:]
+    return rec
+
+
 def read_trace(session_id: str) -> list:
+    """The session's answer records, oldest first (older traces upgraded; their tone-warning
+    lines, which have no state, skipped)."""
     path = trace_path(session_id)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return [_upgrade(r) for r in lines if "state" in r]
 
 
-def _state_from(records: list, cfg: dict, persona: str) -> ist.InterviewerState:
+def state_from(records: list, cfg: dict) -> ist.InterviewerState:
+    """The interviewer's state after these records (the initial state if there are none)."""
     if not records:
-        return ist.InterviewerState.initial(cfg, persona)
+        return ist.InterviewerState.initial(cfg)
     last = records[-1]
     return ist.InterviewerState(state=dict(last["state"]), emotions=dict(last["emotions"]),
-                                answers_seen=last.get("answers_seen", len(records)),
-                                decided_at=last.get("decided_at"), decision=last.get("decision", ""))
+                                answers_seen=last.get("answers_seen", len(records)))
 
 
 def probe_line(kind: str, session: dict) -> str:
@@ -52,38 +72,32 @@ def process_answer(session: dict, turn: dict, question: str, conversation: list,
     (robot question, answers, probes; the last line is the new answer). Returns the trace record;
     record["probe_text"] is the follow-up to ask, or "" to move on."""
     cfg = cfg or ist.load_config()
-    persona = cfg["persona"]
     answer_index = sum(1 for line in conversation if line["speaker"] == "participant")
     key = f"{turn['id']}:{answer_index}"
-    records = [r for r in read_trace(session["id"]) if "state" in r]  # skip tone-warning lines
+    records = read_trace(session["id"])
     for rec in records:
         if rec.get("key") == key:  # a Retry: this answer was already processed
             return rec
 
-    prev = _state_from(records, cfg, persona)
+    prev = state_from(records, cfg)
     exchange = "\n".join(f"{'Interviewer' if l['speaker'] == 'robot' else 'Candidate'}: {l['text']}"
                          for l in conversation if l.get("text"))
     ap = (appraise or appraisal_mod.appraise)(question, exchange, cfg)
     label = turn.get("order") if not probes_asked else f"{turn.get('order')}.{len(probes_asked)}"
-    res = ist.update(prev, ap, label, probes_asked, cfg, persona)
+    res = ist.update(prev, ap, probes_asked, cfg)
     now = res.state
-    score = ist.score(now, cfg, persona)
-    mode = expression.signaling_mode(now.state, now.emotions, cfg, score)
     probe_text = probe_line(res.probe, session) if res.probe else ""
     record = {
-        "key": key, "turn": label, "turn_id": turn["id"], "persona": persona,
+        "key": key, "turn": label, "turn_id": turn["id"],
         "question": question, "answer": conversation[-1]["text"] if conversation else "",
         "response_type": ap.get("response_form", ""), "sar": ap.get("sar", {}),
         "state": {k: round(v, 4) for k, v in now.state.items()},
         "emotions": {k: round(v, 4) for k, v in now.emotions.items()},
         "deltas": res.deltas,
-        "expression": {"signaling_mode": mode, "behaviors": expression.behaviors(res.probe, now.state, cfg, mode)},
         "probe": res.probe or "", "probe_text": probe_text,
-        "face_emotion_mapped": ist.face_emotion(prev, now, cfg),  # C2 mapping, not live yet
-        "score": round(score, 4), "decided_at": now.decided_at, "decision": now.decision,
+        "face_emotion_mapped": ist.face_emotion(prev, now, cfg),  # logged only
         "answers_seen": now.answers_seen,
-        "note": expression.note(label, ap, res.deltas, res.probe, now.state, cfg),
-        "consistency_ok": expression.consistency_ok(probe_text, now.emotions, cfg),
+        "note": expression.note(label, ap, res.deltas, res.probe),
         "appraisal": ap,
     }
     path = trace_path(session["id"])
@@ -91,19 +105,3 @@ def process_answer(session: dict, turn: dict, question: str, conversation: list,
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
-
-
-def check_reply(session_id: str, turn_id: str, reply: str, cfg: dict = None) -> bool:
-    """The tone check on the robot's next line (acknowledgement / reaction) against the latest
-    logged emotions [DESIGN]. Logs a warning record when it doesn't match; never blocks."""
-    cfg = cfg or ist.load_config()
-    records = [r for r in read_trace(session_id) if r.get("turn_id") == turn_id and "emotions" in r]
-    if not records:
-        return True
-    ok = expression.consistency_ok(reply, records[-1]["emotions"], cfg)
-    if not ok:
-        with trace_path(session_id).open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"key": f"{turn_id}:tone", "turn_id": turn_id, "warning": "tone_mismatch",
-                                "reply": reply, "skepticism": records[-1]["emotions"]["skepticism"]},
-                               ensure_ascii=False) + "\n")
-    return ok

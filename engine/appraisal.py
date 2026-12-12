@@ -18,8 +18,7 @@ def empty(paraphrase: str = "") -> dict:
     return {"paraphrase": paraphrase, "response_form": "", "sar": {"situation": False, "action": False, "result": False},
             "concrete_example": True,  # no evidence must not trigger a probe or a penalty
             "specific_details": False, "admitted_mistake": False, "vague_all_success": False,
-            "belittles_others": False, "off_topic": False,
-            "values": [], "capabilities": [], "interest_in_company": False}
+            "off_topic": False, "values": []}
 
 
 def system_prompt(cfg: dict) -> str:
@@ -33,13 +32,10 @@ def _normalise(data: dict, cfg: dict) -> dict:
     out["response_form"] = form if form in FORMS else ""
     sar = data.get("sar") if isinstance(data.get("sar"), dict) else {}
     out["sar"] = {k: bool(sar.get(k)) for k in ("situation", "action", "result")}
-    for k in ("concrete_example", "specific_details", "admitted_mistake", "vague_all_success", "interest_in_company",
-              "belittles_others", "off_topic"):
+    for k in ("concrete_example", "specific_details", "admitted_mistake", "vague_all_success", "off_topic"):
         out[k] = bool(data.get(k))
     out["values"] = [v for v in data.get("values") or [] if isinstance(v, dict) and v.get("value") in cfg["company_values"]
                      and v.get("direction") in ("shown", "violated")]
-    out["capabilities"] = [c for c in data.get("capabilities") or []
-                           if isinstance(c, dict) and c.get("direction") in ("shown", "gap")]
     return out
 
 

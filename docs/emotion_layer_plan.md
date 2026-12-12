@@ -1,5 +1,21 @@
 # Interviewer emotion layer + Perspective Conversation — plan
 
+> **2026-12-11:** after the researcher's paper review (frieder2016,
+> graves_karren1992, papalia2024, wilhelmy2016, judge_bretz1992, moy2006,
+> bangerter2023 rejected), the personas, `confidence`, the hire decision
+> (`score`/`decide`, `hire_threshold`), the signaling modes, `sell_role`,
+> `gather_evidence`, `effective_interviewer` and Perspective Conversation §6
+> were removed. The 5 company values stay.
+> **2026-12-12** (simpler architecture, researcher decisions): job fit
+> (`pj_fit`), `competence_impression` and the skills check; the emotions
+> interest, confusion, trust, enthusiasm, aversion and disdain; the first
+> impression's weight (`initial_weight`); the per-turn cap; the tone check; the
+> rules `ethics_violated`, `belittles_others` and `interest_in_company` (never
+> fired in the logged sessions); perspective §6 (biases). Rules lost their
+> A/C/D letters. Left: 3 meters, 5 emotions, 7 rules, the probes, the note and
+> the perspective conversation (6 sections). Sections below that describe the
+> removed parts are history.
+
 Date: 2026-11-19. Status: **built 2026-11-19** after the researcher's
 decisions (section 5): `engine/appraisal.py`, `engine/interviewer_state.py`,
 `engine/expression.py`, `engine/interviewer.py`, `engine/perspective.py`,

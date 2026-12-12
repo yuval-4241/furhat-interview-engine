@@ -7,6 +7,7 @@ import pytest
 
 from engine import reflection_table as rt
 from prompts.reflection_words_prompt import FACE_FEATURES
+from tests.fakes import trace_record
 
 EMOTIONS = ("HAPPINESS", "EXCITED", "SURPRISE", "FEAR", "SADNESS", "ANGER", "DISGUST", "CONTEMPT", "BORED", "SLEEPY")
 
@@ -71,17 +72,13 @@ def test_lexicon_round_trip(tmp_path):
     assert json.loads(path.read_text(encoding="utf-8"))["א"]["emotion"] == "FEAR"
 
 
-def _trace_record(turn, emotions, deltas=()):
-    return {"turn": turn, "state": {}, "emotions": emotions, "deltas": list(deltas), "persona": "Examiner"}
-
-
 @pytest.fixture
 def setup():
     from engine import interviewer_state as ist
     base = dict(ist.load_config()["initial_emotions"])
     happy = dict(base, trust=0.6)
-    records = [_trace_record(3, happy, [{"var": "trust", "change": 0.1, "trigger": "admitted a mistake and fixed it",
-                                         "rule": "C.admitted_mistake", "lit": []}])]
+    records = [trace_record(3, happy, [{"var": "trust", "change": 0.1, "trigger": "admitted a mistake and fixed it",
+                                         "rule": "admitted_mistake", "lit": []}])]
     turns = [{"order": 3, "question_text": "ספרי על טעות", "target_emotion": "HAPPINESS",
               "emotion_trigger": "The candidate fixed the mistake the same day.", "robot_line": "יפה שתיקנת."}]
     moments = [{"turn_order": 3, "quote": "הוא חייך חיוך רחב כשסיפרתי שתיקנתי", "emotion_named": "",

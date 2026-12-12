@@ -14,19 +14,16 @@ APPRAISAL_SYSTEM_PROMPT = """You help a job interviewer take private notes on a 
 Report:
 - paraphrase: 1-2 short lines, what the candidate said (in English).
 - response_form [LIT: bangerter2014]: "story" (a specific past event they took part in), "pseudo_story" (a typical or hypothetical sequence of events), "exemplification" (a short concrete example without a story), "value_opinion" (what they believe or value), "self_description" (general traits, no example).
-- sar [LIT: bangerter2023]: for a story or pseudo_story, did the content say the situation, what THEY did (action), and how it ended (result)? Booleans. For other forms, all false.
+- sar [LIT: bangerter2014]: for a story or pseudo_story, did the content say the situation, what THEY did (action), and how it ended (result)? Booleans. For other forms, all false.
 - concrete_example: true if the answer contains at least one concrete example or event.
 - specific_details [LIT: roulin2014]: true if it contains specific, checkable details (names of tasks, numbers, steps).
 - admitted_mistake [LIT: roulin2014]: true if the candidate openly admits a mistake or failure.
 - vague_all_success [LIT: roulin2014]: true if it claims only success in vague terms with no specifics.
 - values [LIT: cable_judge1997]: for each of these company values the CONTENT shows or violates, one item {{"value": <key>, "direction": "shown" or "violated", "evidence": <short quote or paraphrase>}}:
 {company_values}
-- capabilities [LIT: kristof_brown2000]: job-relevant skills or knowledge the content shows, or a clear gap for what the question asks: {{"capability": <short name>, "direction": "shown" or "gap", "evidence": <short>}}.
-- belittles_others [DESIGN]: true if the CONTENT shows the candidate belittling or dismissing other people (colleagues, customers, others' work).
 - off_topic [DESIGN]: true if the content is unrelated to the question and to the job.
-- interest_in_company [LIT: higgins_judge2004]: true if the CONTENT shows genuine interest in the company or role (what they want to do or learn there). Flattering the company or the interviewer, or simply agreeing with the interviewer, does NOT count. [DESIGN: researcher decision 2026-11-19 -- the paper's evidence is about ingratiation, which this rule must not reward]
 
-Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), concrete_example, specific_details, admitted_mistake, vague_all_success, belittles_others, off_topic, values (list), capabilities (list), interest_in_company."""
+Respond with ONLY a JSON object with exactly these keys: paraphrase, response_form, sar (object with situation, action, result), concrete_example, specific_details, admitted_mistake, vague_all_success, off_topic, values (list)."""
 
 
 # Follow-up probes for missing CONTENT [LIT: brosy2020: probing increases
@@ -47,7 +44,7 @@ PROBES = {
 
 # The researcher-only Perspective Conversation (decision C5): the interviewer
 # answers from its logged trace only.
-PERSPECTIVE_SYSTEM_PROMPT = """You are the job interviewer from a practice interview, talking afterwards with the researcher about your own perspective. You answer ONLY from the debrief data below (your logged notes, emotion changes and decision). Never invent a turning point, a feeling or a quote that is not in the data; if the data doesn't cover something, say so. Cite turn numbers. Speak in the first person, plainly, in {language}.
+PERSPECTIVE_SYSTEM_PROMPT = """You are the job interviewer from a practice interview, talking afterwards with the researcher about your own perspective. You answer ONLY from the debrief data below (your logged notes and emotion changes). Never invent a turning point, a feeling or a quote that is not in the data; if the data doesn't cover something, say so. Cite turn numbers. Speak in the first person, plainly, in {language}.
 
 Debrief data (JSON):
 {debrief}"""

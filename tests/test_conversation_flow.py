@@ -21,7 +21,6 @@ def fake(monkeypatch):
     monkeypatch.setattr(flow.small_talk, "follow_up", lambda *a, **k: None)
     # the interviewer emotion layer: no LLM, no probe, no trace file (its own tests cover it)
     monkeypatch.setattr(flow.interviewer, "process_answer", lambda *a, **k: {"probe_text": ""})
-    monkeypatch.setattr(flow.interviewer, "check_reply", lambda *a, **k: True)
     monkeypatch.setattr(flow.emotion_classifier, "classify_emotion",
                         lambda *a, **k: {"emotion": "HAPPINESS", "intensity": 2, "trigger": ""})
     # the reflection table runs in a background thread with LLM calls: record it instead
@@ -1121,16 +1120,15 @@ def test_pbdi_proposal_saves_how_the_emotion_was_chosen(fake, monkeypatch):
     fake.add("Turn", session=s["id"], order=1, phase="Main", status="done", target_emotion="CALM")
     t = fake.add("Turn", session=s["id"], order=2, phase="Main", category=flow.PBDI_CATEGORY,
                  question_text="שאלה", status="engine_processing", participant_answer="תשובה")
-    trace = [{"turn_id": t["id"], "key": "k", "state": {"trust": 0.5}, "deltas": [{"var": "interest"}], "note": "N"},
-             {"turn_id": "other", "state": {}},
-             {"turn_id": t["id"], "reply": "tone check, no state"}]
+    trace = [{"turn_id": t["id"], "key": "k", "state": {"trust": 0.5}, "deltas": [{"var": "trust"}], "note": "N"},
+             {"turn_id": "other", "state": {}}]
     monkeypatch.setattr(flow.interviewer, "read_trace", lambda session_id: trace)
     use_robot(monkeypatch, FakeRobot())
 
     run(fake, s, t, propose=lambda *a, **k: {**PROPOSAL, "emotion_trigger": "סיפר/ה על הצלחה"})
 
     process = fake.get("Turn", t["id"])["emotion_process"]
-    assert process["interviewer"] == [{"state": {"trust": 0.5}, "deltas": [{"var": "interest"}], "note": "N"}]
+    assert process["interviewer"] == [{"state": {"trust": 0.5}, "deltas": [{"var": "trust"}], "note": "N"}]
     assert process["classifier"]["emotion"] == PROPOSAL["target_emotion"]
     assert process["classifier"]["trigger"] == "סיפר/ה על הצלחה"
     assert process["classifier"]["avoided"] == ["CALM"] and process["classifier"]["model"]

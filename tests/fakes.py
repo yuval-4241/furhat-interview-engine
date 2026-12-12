@@ -101,3 +101,11 @@ class FakeRobot:
 
     def said(self):
         return [c[1] for c in self.calls if c[0] == "say"]
+
+
+def trace_record(turn, emotions: dict, deltas=()) -> dict:
+    """One interviewer trace record (as interviewer.read_trace returns it): the starting state,
+    the given emotions and deltas."""
+    from engine import interviewer_state as ist
+    return {"turn": turn, "state": dict(ist.load_config()["initial_state"]), "emotions": emotions,
+            "deltas": list(deltas)}

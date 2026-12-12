@@ -1,4 +1,4 @@
-"""The interviewer emotion layer end to end: trace records, Retry safety, the tone check and
+"""The interviewer emotion layer end to end: trace records, Retry safety and
 the follow-up probes in the Live flow (no LLM: the appraisal is scripted)."""
 
 import json
@@ -30,11 +30,9 @@ def test_a_record_per_answer_with_the_spec_fields():
     ap = appraisals("situation_only")[0]
     convo = [{"speaker": "robot", "text": "ספרי על תקלה"}, {"speaker": "participant", "text": "הייתה השבתה"}]
     rec = interviewer.process_answer(SESSION, TURN, "ספרי על תקלה", convo, [], appraise=lambda *a: ap)
-    for key in ("turn", "persona", "response_type", "sar", "state", "emotions", "deltas", "expression", "note",
-                "consistency_ok"):
-        assert key in rec, key
+    assert set(rec) == {"key", "turn", "turn_id", "question", "answer", "response_type", "sar", "state", "emotions",
+                        "deltas", "probe", "probe_text", "face_emotion_mapped", "answers_seen", "note", "appraisal"}
     assert rec["probe"] == "action" and rec["probe_text"] == "ומה את עשית שם, בעצמך?"
-    assert "probe_action" in rec["expression"]["behaviors"]
     assert rec["note"].startswith("[NOTE turn 7]") and "Next move: probe the action" in rec["note"]
     assert len(interviewer.read_trace("s1")) == 1
 
@@ -48,6 +46,24 @@ def test_a_retry_does_not_write_the_same_answer_twice():
     assert first == again and calls == [1] and len(interviewer.read_trace("s1")) == 1
 
 
+def test_an_old_trace_still_loads():
+    """Old records hold removed variables (confidence; competence, pj_fit, interest) and lettered
+    rule names; the variables are dropped and the letters stripped, the rest carries over."""
+    cfg = ist.load_config()
+    old = {"state": {**cfg["initial_state"], "confidence": 0.8, "pj_fit": 0.6, "competence_impression": 0.6},
+           "emotions": {**cfg["initial_emotions"], "interest": 0.7}, "answers_seen": 4,
+           "deltas": [{"var": "trust", "change": 0.06, "trigger": "t", "rule": "C.specific_details", "lit": []}]}
+    path = interviewer.trace_path("old")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({**old, "persona": "Examiner"}) + "\n" + json.dumps({"warning": "tone_mismatch"}) + "\n",
+                    encoding="utf-8")
+    records = interviewer.read_trace("old")
+    assert len(records) == 1 and "persona" not in records[0]  # the old tone-warning line is skipped
+    assert records[0]["deltas"][0]["rule"] == "specific_details"
+    st = interviewer.state_from(records, cfg)
+    assert set(st.state) == set(ist.STATE_VARS) and set(st.emotions) == set(ist.EMOTIONS) and st.answers_seen == 4
+
+
 def test_the_state_carries_over_between_questions():
     aps = appraisals("storyteller")
     interviewer.process_answer(SESSION, {"id": "t1", "order": 1}, "q", [{"speaker": "participant", "text": "a"}],
@@ -55,21 +71,7 @@ def test_the_state_carries_over_between_questions():
     rec = interviewer.process_answer(SESSION, {"id": "t2", "order": 2}, "q", [{"speaker": "participant", "text": "b"}],
                                      [], appraise=lambda *a: aps[1])
     start = ist.InterviewerState.initial(ist.load_config())
-    assert rec["answers_seen"] == 2 and rec["state"]["competence_impression"] > start.state["competence_impression"]
-
-
-def test_the_tone_check_catches_a_warm_reply_while_skeptical():
-    cfg = ist.load_config()
-    faker = appraisals("polished_faker")
-    for i, ap in enumerate(faker * 4, 1):  # repeated vague success -> skepticism above the threshold
-        rec = interviewer.process_answer(SESSION, {"id": f"t{i}", "order": i}, "q",
-                                         [{"speaker": "participant", "text": f"a{i}"}], ["example"],
-                                         appraise=lambda *a, ap=ap: ap)
-    assert rec["emotions"]["skepticism"] > cfg["consistency_skepticism"]
-    last = rec["turn_id"]
-    assert interviewer.check_reply("s1", last, "איזה יופי, תשובה מעולה!") is False
-    assert interviewer.check_reply("s1", last, "הבנתי. נמשיך לשאלה הבאה.") is True
-    assert any(r.get("warning") == "tone_mismatch" for r in interviewer.read_trace("s1"))
+    assert rec["answers_seen"] == 2 and rec["state"]["po_fit"] > start.state["po_fit"]
 
 
 def test_the_appraisal_uses_its_own_fast_model_role(monkeypatch):

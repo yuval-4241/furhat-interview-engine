@@ -16,6 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from connectors import llm_client
+from engine import interviewer_state as ist
 from engine import pe_check, perspective
 from prompts.reflection_words_prompt import EMOTION_HE, FACE_FEATURES, WORD_TYPES, WORDS_SYSTEM_PROMPT
 
@@ -96,10 +97,10 @@ def _show_words(words: list) -> str:
     return " · ".join(one(w) for w in words)
 
 
-def _internal_thought(records: list, order, rose: list) -> str:
-    recs = [r for r in records if "state" in r and str(r["turn"]).split(".")[0] == str(order)]
+def _internal_thought(records: list, order) -> str:
+    recs = [r for r in records if str(r["turn"]).split(".")[0] == str(order)]
     triggers = [d["trigger"] for r in recs for d in r["deltas"]  # what the content made it think
-                if d["rule"][:2] in ("A.", "C.", "D.")]  # content rules only, not bookkeeping
+                if d["rule"] in ist.CONTENT_RULES]  # content rules only, not bookkeeping
     return "; ".join(dict.fromkeys(triggers))
 
 
@@ -125,7 +126,7 @@ def build_rows(moments: list, turns: list, records: list, lexicon: dict, analyze
             "robot_emotion": face, "robot_face": FACE_FEATURES.get(face, ""), "robot_said": turn.get("robot_line", ""),
             "robot_thought": turn.get("emotion_trigger", ""), "match_face": _bridged(points, face, c["face_result"]),
             "internal_emotion": c["internal_emotion"],
-            "internal_thought": _internal_thought(records, m.get("turn_order"), c["internal_rose"]),
+            "internal_thought": _internal_thought(records, m.get("turn_order")),
             "match_internal": _bridged(points, c["internal_emotion"], c["internal_result"]),
             "reason_given": m.get("reason_given", ""), "reason_result": m.get("reason_result", ""),
         })

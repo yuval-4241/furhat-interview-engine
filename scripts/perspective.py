@@ -4,7 +4,7 @@ interviewer about how it saw a finished session.
 
     set -a; source .env; set +a
     python -m scripts.perspective <session_id>          # writes logs/<id>/debrief.json, then a chat
-    python -m scripts.perspective <session_id> --summary  # one full account (the 8 topics), no chat
+    python -m scripts.perspective <session_id> --summary  # one full account (the 6 topics), no chat
 
 The interviewer answers only from its logged trace (logs/<id>/emotion_trace.jsonl).
 It also compares what the participant said in the reflection to that trace (EMAD 6):
@@ -21,10 +21,10 @@ from connectors import supabase_client
 from engine import perspective, reflection_table
 
 SUMMARY_QUESTION = ("Walk me through your perspective on this interview: (1) how your feelings developed and the "
-                    "turning points, (2) your first impression and how much it still mattered at the end, (3) which "
+                    "turning points, (2) your first impression, (3) which "
                     "stories convinced you and which felt incomplete, (4) where you believed the candidate and where "
-                    "you doubted, (5) job fit and values fit separately, (6) when you decided and how sure you are, "
-                    "(7) which biases may have influenced you, (8) what would have changed your mind.")
+                    "you doubted, (5) how the candidate fits the company's values, "
+                    "(6) what would have changed your mind.")
 
 
 def _reflection(session_id: str):
@@ -59,7 +59,7 @@ def main(argv):
     if not debrief.get("turns"):
         print(f"No trace for session {argv[1]} (logs/{argv[1]}/emotion_trace.jsonl).")
         return 1
-    print(f"debrief.json written: {debrief['turns']} answers, decision {json.dumps(debrief['decision'])}")
+    print(f"debrief.json written: {debrief['turns']} answers")
     _print_comparison(debrief.get("pe_vs_internal"))
     if moments:
         lexicon = reflection_table.load_lexicon()

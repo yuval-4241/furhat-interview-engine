@@ -516,7 +516,6 @@ def _process_steps(turn, session, turns, propose):
         ack = acknowledgement.acknowledge(turn.get("question_text", ""), turn["participant_answer"],
                                           session.get("language", "he"), session.get("participant_gender"),
                                           session.get("robot_gender"))
-    _tone_check(session, turn, ack["line"])
     return _update(turn, robot_line=ack["line"], guardrail_flag=ack["guardrail_flag"],
                    guardrail_reason=ack["guardrail_reason"], engine_model=llm_client.current_model("lines"),
                    emotion_process=_emotion_process(session, turn), status="robot_speaking")
@@ -529,7 +528,7 @@ _classifier_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="classif
 _background = ThreadPoolExecutor(max_workers=1, thread_name_prefix="background")
 
 # Trace fields the website doesn't need (ids, and what the turn already shows).
-_TRACE_HIDDEN = ("key", "turn_id", "persona", "question", "decided_at", "decision", "score", "consistency_ok")
+_TRACE_HIDDEN = ("key", "turn_id", "question")
 
 
 def _emotion_process(session, turn, classifier=None) -> dict:
@@ -537,7 +536,7 @@ def _emotion_process(session, turn, classifier=None) -> dict:
     interviewer-layer records (one per answer part) and, for a PBDI answer, the classifier's pick."""
     try:
         records = [{k: v for k, v in r.items() if k not in _TRACE_HIDDEN}
-                   for r in interviewer.read_trace(session["id"]) if r.get("turn_id") == turn["id"] and "state" in r]
+                   for r in interviewer.read_trace(session["id"]) if r.get("turn_id") == turn["id"]]
     except Exception as e:
         log(f"Turn {turn.get('order')}: emotion process trace unreadable: {e}")
         records = []
@@ -612,14 +611,6 @@ def _interviewer_layer(turn, session, convo):
     if len(convo) > 2:
         fields["small_talk_log"] = convo
     return _update(turn, **fields), False
-
-
-def _tone_check(session, turn, reply):
-    """[DESIGN] the robot's line against the interviewer's logged emotions; a mismatch is logged."""
-    try:
-        interviewer.check_reply(session["id"], turn["id"], reply)
-    except Exception as e:
-        log(f"Turn {turn.get('order')}: tone check skipped: {e}")
 
 
 def _emotions_shown(turns: list, turn: dict) -> list:

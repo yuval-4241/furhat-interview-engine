@@ -130,3 +130,17 @@ Karaturhan et al. (2024), שפיתחו סוכני שאלות לרפלקציה, �
    change support: A randomised controlled trial.* International Journal of
    Human-Computer Studies. (48 ציטוטים)
    https://consensus.app/papers/details/w:c1a67ed6-0fbf-43ea-bc87-d869c379caaf/
+
+8. Rosenthal-von der Pütten, A. M., et al. (2025). *Within, Between, Forced
+   Choice, or Likert Scale? How Methodological Decisions Influence
+   Recognition Rates in HRI Recognition Studies.* International Journal of
+   Social Robotics.
+   https://consensus.app/papers/details/w:b7a235fd-1177-4e53-9795-85fdbf5932f8/
+   **מאמר מפתח** (נרשם 2026-12-11; לפני כן הופיע רק ב-spec
+   `2026-11-04-autonomous-robot-conversation-design.md`). **ממצא:** בשני
+   ניסויים (n = 2654, n = 419) המסקנות ממחקרי זיהוי הבעות רגש של רובוט
+   תלויות מאוד במערך המחקר (בתוך/בין נבדקים) ובפורמט התשובה (בחירה כפויה,
+   טקסט חופשי, סולם ליקרט). **למה אצלנו:** שאלת הפרספקטיבה בשיחת החבר
+   (הדבריף) פתוחה, במילים של המשתתף, בלי רשימת אפשרויות. המאמר מבסס למה
+   הפורמט הזה הוא החלטה מתודולוגית שצריך לקבוע מראש ולדווח עליה בתזה, ולמה
+   אי אפשר להשוות את שיעורי הזיהוי שלנו ישירות למחקרים עם בחירה כפויה.
